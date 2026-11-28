@@ -1,5 +1,5 @@
 import { calculateFolioBalance } from '../folios/ledger';
-import { isPastPropertyCalendarDate } from '../lib/hotelBusinessTime';
+import { dueNightAuditDate, isPastPropertyCalendarDate } from '../lib/hotelBusinessTime';
 import { permissions } from '../access';
 import { captureHotelReportingDay } from '../reporting/reporting';
 import { lockHotelBusinessDate } from '../lib/hotelBusinessTime';
@@ -37,7 +37,7 @@ export default async function runHotelNightAudit(
 
 /**
  * The audit itself. Callers authorize first: the staff mutation checks canManagePayments; the
- * scheduled worker runs it as the property's system actor (actorId null) with a date-derived key.
+ * on-request catch-up runs it as the property's system actor (actorId null) with a date-derived key.
  */
 export async function closeHotelBusinessDate(
   context: any,
@@ -220,4 +220,30 @@ export async function closeHotelBusinessDate(
     });
     return run;
   });
+}
+
+/**
+ * Closes every business date that is already due, oldest first, on the staff request that touches
+ * the front desk (no timer). Each close is the same audit a staff member runs, keyed by its date,
+ * so overlapping requests replay instead of posting twice. It stops at the first date the audit
+ * refuses (an unsettled departure, a folio problem): that one needs staff, and Folios says why.
+ */
+export async function closeDueHotelBusinessDates(context: any, now = new Date(), limit = 45) {
+  let closed = 0;
+  for (let step = 0; step < limit; step += 1) {
+    const [clock, settings] = await Promise.all([
+      context.prisma.hotelBusinessDate.findUnique({ where: { id: 1 } }),
+      context.prisma.hotelSettings.findUnique({ where: { id: 1 }, select: { timeZone: true } }),
+    ]);
+    if (!clock?.currentBusinessDate || !settings?.timeZone) break;
+    const due = dueNightAuditDate(clock.currentBusinessDate, now, settings.timeZone);
+    if (!due) break;
+    try {
+      await closeHotelBusinessDate(context, { businessDate: due.toISOString(), idempotencyKey: `auto:${due.toISOString().slice(0, 10)}`, actorId: null });
+    } catch (error) {
+      return { closed, heldAt: due.toISOString().slice(0, 10), reason: error instanceof Error ? error.message : 'Night audit refused.' };
+    }
+    closed += 1;
+  }
+  return { closed, heldAt: null as string | null, reason: null as string | null };
 }

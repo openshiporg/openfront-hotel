@@ -33,6 +33,25 @@ export function isPastPropertyCalendarDate(serviceDate: string | Date, now: Date
   return scheduled.getTime() < propertyCalendarDate(now, timeZone).getTime();
 }
 
+/** Property-local hour after which yesterday's business date closes without a staff click (like a PMS auto-audit). */
+export const AUTO_NIGHT_AUDIT_LOCAL_HOUR = 3;
+
+/**
+ * The business date that is due to close now, or null. A date is due once the property's local
+ * calendar has moved past it and the local clock has reached the audit hour on the following day.
+ * Any later day counts, so a property that fell behind catches up oldest date first.
+ */
+export function dueNightAuditDate(currentBusinessDate: Date, now: Date, timeZone: string, auditHour = AUTO_NIGHT_AUDIT_LOCAL_HOUR) {
+  const today = propertyCalendarDate(now, timeZone);
+  const current = new Date(currentBusinessDate);
+  current.setUTCHours(0, 0, 0, 0);
+  if (current.getTime() >= today.getTime()) return null;
+  const nextDay = new Date(current);
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  if (nextDay.getTime() === today.getTime() && Number(parts(now, timeZone).hour) < auditHour) return null;
+  return current;
+}
+
 function businessDayKey(value: string | Date) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) throw new Error('Business date is invalid.');

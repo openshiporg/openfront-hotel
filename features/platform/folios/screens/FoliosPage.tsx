@@ -279,7 +279,7 @@ export function FoliosPage() {
       meta={(
         <>
           <MetaItem icon={CalendarDays}>Business date {businessDate ? formatDate(businessDate) : 'unavailable'}</MetaItem>
-          <MetaItem icon={CalendarCheck}>Closes when the night audit is run</MetaItem>
+          <MetaItem icon={CalendarCheck}>Closes after 3:00 AM property time, or when the night audit is run</MetaItem>
           {businessDateCurrent === false ? <MetaItem icon={AlertTriangle}><span className="text-amber-700 dark:text-amber-400">Readiness reports the business date is behind</span></MetaItem> : null}
         </>
       )}
@@ -304,7 +304,7 @@ export function FoliosPage() {
 
       {businessDateCurrent === false ? (
         <Callout tone="warning" title="The business date is not current">
-          Run the night audit to close the current date. Each audit closes one day, after checking for unsettled departures and folio problems.
+          Each day closes after 3:00 AM property time unless a departure is unsettled or a folio has a problem. Run the night audit to see what is holding the current date.
         </Callout>
       ) : null}
 

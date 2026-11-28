@@ -252,8 +252,8 @@ export function FrontDeskPage() {
           <MetaItem icon={CalendarDays}>Business date {businessDate ? formatStay(businessDate, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '—'} ({timeZoneLabel(timeZone)})</MetaItem>
           <MetaItem icon={CalendarCheck}>
             {lastAudit
-              ? `Night audit last closed ${formatStay(lastAudit.businessDate, { month: 'short', day: 'numeric' })} · by staff ${new Date(lastAudit.completedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: lastAudit.timeZone })} · run from Folios`
-              : 'Night audit is closed by staff from Folios'}
+              ? `Night audit last closed ${formatStay(lastAudit.businessDate, { month: 'short', day: 'numeric' })} · ${lastAudit.automatic ? 'automatically' : 'by staff'} ${new Date(lastAudit.completedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: lastAudit.timeZone })}`
+              : 'Each day closes after 3:00 AM property time'}
           </MetaItem>
           <MetaItem>Window ±7 days</MetaItem>
         </>

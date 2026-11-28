@@ -251,7 +251,7 @@ export function FrontDesk({
           title={`Business date is ${today}, behind today (${calendarDay})`}
           action={<Button asChild size="sm" variant="outline"><Link href="/dashboard/platform/folios">Open night audit</Link></Button>}
         >
-          Arrivals, departures and check-in follow the business date. Run the night audit to close each day; it is held up when a departure is not checked out and settled. Open the night audit to see why.
+          Arrivals, departures and check-in follow the business date. Each day closes after 3:00 AM property time, unless a departure is not checked out and settled. Open the night audit to see what is holding it.
         </Callout>
       ) : null}
       <StatStrip
