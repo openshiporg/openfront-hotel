@@ -59,7 +59,7 @@ function LinkToRelatedItems({ itemId, value, list, refFieldKey }: any) {
     const query = constructQuery({ refFieldKey, value, itemId });
     return (
       <Button variant="ghost" className="h-auto min-h-9 max-w-full whitespace-normal text-left">
-        <Link href={`/dashboard/${list?.path ?? ''}?${query}`} className="break-words">View related {list?.plural ?? 'items'}</Link>
+        <Link href={`/dashboard/${list?.path ?? ''}?${query}`} className="inline-flex min-h-11 items-center break-words md:min-h-0">View related {list?.plural ?? 'items'}</Link>
       </Button>
     );
   }

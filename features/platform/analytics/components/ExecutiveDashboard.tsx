@@ -8,7 +8,7 @@ import { DataTable, TBody, Td, Th, THead, Tr } from '@/features/platform/compone
 import { Meter, StatStrip } from '@/features/platform/components/Stats';
 import { Callout, Disclosure, Panel, PanelBody, PanelHeader } from '@/features/platform/components/Surface';
 import { WorkspaceEmpty } from '@/features/platform/components/WorkspaceControls';
-import { formatStay, humanize } from '@/features/platform/lib/format';
+import { formatDateTime, formatStay, humanize } from '@/features/platform/lib/format';
 
 export type OperationalReportDay = {
   date: string;
@@ -207,7 +207,7 @@ export function ExecutiveDashboard({
 
       {demand?.days?.length > 0 ? (
         <Panel>
-          <PanelHeader title="On-books forecast & booking pace" description={`As of business date ${demand.asOfBusinessDate}, captured ${demand.capturedAt}. Outlook ${demand.start} to ${demand.end} (exclusive, at most 90 days).`} />
+          <PanelHeader title="On-books forecast & booking pace" description={<>As of business date {demand.asOfBusinessDate}, captured {formatDateTime(demand.capturedAt)}. Outlook {demand.start} to {demand.end} (exclusive, at most 90 days).</>} />
           <PanelBody className="space-y-6">
             <p className="text-xs leading-5 text-muted-foreground">{demand.basis}</p>
             <StatStrip
