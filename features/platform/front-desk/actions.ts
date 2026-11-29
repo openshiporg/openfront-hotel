@@ -66,6 +66,12 @@ export async function getLastNightAudit(): Promise<LastNightAudit> {
   return { businessDate: run.businessDate, completedAt: run.completedAt, automatic: String(run.eventKey || '').includes(':auto:'), postedEntryCount: Number(run.postedEntryCount || 0), timeZone: response.data?.hotelSettings?.timeZone || 'UTC' };
 }
 
+/** Whether this staff member may open folios and take payments. False when the role lacks it or the check fails. */
+export async function getFrontDeskCanTakePayment(): Promise<boolean> {
+  const response = await keystoneClient<any>('query FrontDeskCapabilities { hotelOperatorCapabilities { canManagePayments } }');
+  return response.success ? Boolean(response.data?.hotelOperatorCapabilities?.canManagePayments) : false;
+}
+
 /** Staff Refresh: closes business dates that are due, advances lapsed holds, due group cut-offs and queued refunds, then reads the board. Never blocks the page on failure. */
 export async function refreshHotelOperationsAction() {
   try { await keystoneClient<any>('mutation RefreshHotelOperations { refreshHotelOperations }'); } catch { /* the page still loads */ }

@@ -92,6 +92,8 @@ interface FrontDeskProps {
   reservations: FrontDeskReservation[];
   availableRooms?: FrontDeskRoomOption[];
   businessDate?: string;
+  /** Folios and payments are open to this staff member. Without it the balance is shown, not linked. */
+  canTakePayment?: boolean;
   loading?: boolean;
   onStatusChange?: (bookingId: string, status: FrontDeskStatus) => Promise<void> | void;
   onAssignRoom?: (bookingId: string, roomId: string) => Promise<void> | void;
@@ -114,6 +116,7 @@ export function FrontDesk({
   reservations,
   availableRooms = [],
   businessDate,
+  canTakePayment = false,
   loading,
   onStatusChange,
   onAssignRoom,
@@ -313,7 +316,7 @@ export function FrontDesk({
                 roomControl={onAssignRoom && !reservation.roomNumber && view !== 'departures' ? roomAssigner(reservation, true) : null}
                 onStatusChange={handleStatusChange}
                 onCancel={view === 'arrivals' && onCancel ? () => run(`${reservation.id}:cancel`, () => onCancel(reservation.id)) : undefined}
-                onOpenFolio={() => openFolio(reservation.id)}
+                onOpenFolio={canTakePayment ? () => openFolio(reservation.id) : undefined}
                 onOpenWorkspace={() => setWorkspaceId(reservation.id)}
               />
             ))}
@@ -383,7 +386,7 @@ export function FrontDesk({
                       </SubSection>
                     ) : null}
                     <div className="flex flex-wrap gap-2 border-t pt-5">
-                      <Button size="sm" variant="outline" onClick={() => openFolio(workspace.id)}><ReceiptText aria-hidden="true" />Open folio</Button>
+                      {canTakePayment ? <Button size="sm" variant="outline" onClick={() => openFolio(workspace.id)}><ReceiptText aria-hidden="true" />Open folio</Button> : null}
                       <Button size="sm" variant="ghost" asChild><Link href={`/dashboard/bookings/${workspace.id}`}>Reservation record</Link></Button>
                     </div>
                   </WorkspaceTabsContent>
@@ -451,7 +454,7 @@ function QueueRow({
   roomControl: React.ReactNode;
   onStatusChange: (id: string, status: FrontDeskStatus) => void;
   onCancel?: () => void;
-  onOpenFolio: () => void;
+  onOpenFolio?: () => void;
   onOpenWorkspace: () => void;
 }) {
   const busy = pending?.startsWith(`${reservation.id}:`) || false;
@@ -489,10 +492,15 @@ function QueueRow({
             )}
           </div>
           {/* The balance opens the folio: taking payment is the next step whenever money is owed. */}
-          <button type="button" onClick={onOpenFolio} aria-label={`${balance > 0 ? 'Take payment' : 'Open folio'} for ${reservation.guestName}`} className="-mx-2 -my-1 min-h-11 whitespace-nowrap rounded-md px-2 py-1 text-right transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {onOpenFolio ? <button type="button" onClick={onOpenFolio} aria-label={`${balance > 0 ? 'Take payment' : 'Open folio'} for ${reservation.guestName}`} className="-mx-2 -my-1 min-h-11 whitespace-nowrap rounded-md px-2 py-1 text-right transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className={cn('block text-sm font-medium tabular-nums', balance > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-foreground')}>{formatMoney(reservation.balanceDue)}</span>
             <span className={cn('block text-xs', balance > 0 ? 'font-medium text-foreground underline underline-offset-2' : 'text-muted-foreground')}>{balance > 0 ? 'Take payment' : 'Settled'}</span>
-          </button>
+          </button> : (
+            <div className="whitespace-nowrap text-right">
+              <span className={cn('block text-sm font-medium tabular-nums', balance > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-foreground')}>{formatMoney(reservation.balanceDue)}</span>
+              <span className="block text-xs text-muted-foreground">{balance > 0 ? 'Balance due' : 'Settled'}</span>
+            </div>
+          )}
         </div>
 
         {/* Natural width: a fixed width let "Check out" spill over the balance column. */}
@@ -506,7 +514,7 @@ function QueueRow({
             <DropdownMenuContent align="end" className="w-52 [&_svg]:size-4">
               <DropdownMenuLabel className="font-mono text-xs font-normal text-muted-foreground">{reservation.confirmationNumber}</DropdownMenuLabel>
               <DropdownMenuItem onSelect={onOpenWorkspace}><PanelRightOpen aria-hidden="true" />Manage stay</DropdownMenuItem>
-              <DropdownMenuItem onSelect={onOpenFolio}><ReceiptText aria-hidden="true" />{view === 'in_house' ? 'Add charges' : 'Open folio'}</DropdownMenuItem>
+              {onOpenFolio ? <DropdownMenuItem onSelect={onOpenFolio}><ReceiptText aria-hidden="true" />{view === 'in_house' ? 'Add charges' : 'Open folio'}</DropdownMenuItem> : null}
               {view === 'in_house' ? <DropdownMenuItem onSelect={onOpenWorkspace}><ArrowRightLeft aria-hidden="true" />Move room</DropdownMenuItem> : null}
               {view === 'arrivals' && reservation.status === 'confirmed' ? (
                 <DropdownMenuItem disabled={busy} onSelect={() => onStatusChange(reservation.id, 'no_show')}><UserRoundX aria-hidden="true" />Mark no-show</DropdownMenuItem>

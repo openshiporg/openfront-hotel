@@ -13,7 +13,7 @@ import {
   assignFrontDeskRoom,
   cancelFrontDeskBooking,
   getFrontDeskWorkspace,
-  getLastNightAudit,
+  getLastNightAudit, getFrontDeskCanTakePayment,
   refreshHotelOperationsAction,
   type LastNightAudit,
   resolveFrontDeskModification,
@@ -101,12 +101,14 @@ export function FrontDeskPage() {
   const [businessDate, setBusinessDate] = React.useState('');
   const [timeZone, setTimeZone] = React.useState<string | null>(null);
   const [lastAudit, setLastAudit] = React.useState<LastNightAudit>(null);
+  const [canTakePayment, setCanTakePayment] = React.useState(false);
 
   const fetchFrontDeskData = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       void getLastNightAudit().then(setLastAudit).catch(() => setLastAudit(null));
+      void getFrontDeskCanTakePayment().then(setCanTakePayment).catch(() => setCanTakePayment(false));
       await refreshHotelOperationsAction();
       const data = await getFrontDeskWorkspace() as FrontDeskResponse['hotelFrontDesk'];
 
@@ -272,6 +274,7 @@ export function FrontDeskPage() {
         reservations={reservations}
         availableRooms={availableRooms}
         businessDate={businessDate}
+        canTakePayment={canTakePayment}
         loading={loading}
         onStatusChange={handleStatusChange}
         onAssignRoom={handleRoomAssignment}
