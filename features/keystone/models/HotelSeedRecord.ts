@@ -10,7 +10,7 @@ export const HotelSeedRecord = list({
   access: {
     operation: { query: permissions.canManageOnboarding, create: denyAll, update: denyAll, delete: denyAll },
   },
-  ui: { hideCreate: true, hideDelete: true, itemView: { defaultFieldMode: 'read' } },
+  ui: { isHidden: true, hideCreate: true, hideDelete: true, itemView: { defaultFieldMode: 'read' } },
   fields: {
     seedKey: text({ isIndexed: 'unique', validation: { isRequired: true } }),
     section: text({ validation: { isRequired: true } }),

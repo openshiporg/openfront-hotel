@@ -710,7 +710,7 @@ export async function pushInventoryToChannel(
   }
 
   const mode = channelIntegrationMode(channel)
-  if (mode === 'disabled' || mode === 'demo') {
+  if (mode === 'disabled') {
     return {
       channelId: channel.id,
       status: 'skipped',
@@ -836,7 +836,7 @@ export async function pullReservationsFromChannel(
   }
 
   const mode = channelIntegrationMode(channel)
-  if (mode === 'disabled' || mode === 'demo') {
+  if (mode === 'disabled') {
     return {
       channelId: channel.id,
       status: 'skipped',

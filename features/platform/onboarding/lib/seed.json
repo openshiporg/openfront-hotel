@@ -441,8 +441,8 @@
         "Classic Queen": "STD-QUEEN"
       },
       "credentials": {
-        "mode": "demo",
-        "externalPropertyId": "OFH-DEMO-100"
+        "mode": "disabled",
+        "externalPropertyId": "OFH-100"
       }
     },
     {
@@ -460,8 +460,8 @@
         "Deluxe King": "KING-DELUXE"
       },
       "credentials": {
-        "mode": "demo",
-        "externalPropertyId": "OFH-DEMO-EXP"
+        "mode": "disabled",
+        "externalPropertyId": "OFH-EXP"
       }
     }
   ],

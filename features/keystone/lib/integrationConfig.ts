@@ -68,14 +68,14 @@ export function paymentIntegrationConfigured(provider: PersistedPaymentProvider)
   return paymentProviderEnabled(provider) && paymentProviderCredentialsConfigured(provider);
 }
 
-export type ChannelIntegrationMode = 'disabled' | 'demo' | 'live' | 'invalid';
+export type ChannelIntegrationMode = 'disabled' | 'live' | 'invalid';
 
 export function channelIntegrationMode(channel: { isActive?: boolean; credentials?: any }): ChannelIntegrationMode {
   if (!channel.isActive) return 'disabled';
   let credentials: Record<string, any>;
   try { credentials = readChannelCredentials(channel); } catch { return 'invalid'; }
   const configured = String(credentials.mode || '').toLowerCase();
-  if (configured === 'disabled' || configured === 'demo' || configured === 'live') return configured;
+  if (configured === 'disabled' || configured === 'live') return configured;
   return 'invalid';
 }
 

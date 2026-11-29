@@ -251,7 +251,7 @@ export function validateHotelOnboardingData(value: unknown): HotelOnboardingVali
     rejectUnknownKeys(row, ['key', 'label', 'bookingKey', 'providerCode', 'amount', 'currency', 'paymentType', 'paymentMethod', 'status', 'description'], `bookingPayments[${index}]`, errors);
     assertReference(row.bookingKey, bookings, `bookingPayments[${index}].bookingKey`, errors);
     requiredText(row.providerCode, `bookingPayments[${index}].providerCode`, errors, 100);
-    if (row.providerCode !== 'pp_manual_manual') errors.push(`bookingPayments[${index}].providerCode must use the operator-recorded demo provider.`);
+    if (row.providerCode !== 'pp_manual_manual') errors.push(`bookingPayments[${index}].providerCode must use the staff-recorded payment provider.`);
     wholeCents(row.amount, `bookingPayments[${index}].amount`, errors);
     if (row.currency !== 'USD') errors.push(`bookingPayments[${index}].currency must be USD.`);
   });
@@ -273,7 +273,7 @@ export function validateHotelOnboardingData(value: unknown): HotelOnboardingVali
   data.channels.forEach((row: any, index: number) => {
     rejectUnknownKeys(row, ['key', 'name', 'channelType', 'isActive', 'commission', 'syncInventory', 'syncRates', 'syncStatus', 'syncErrors', 'mappingRules', 'credentials'], `channels[${index}]`, errors);
     if (row.isActive !== false || row.syncInventory !== false || row.syncRates !== false || String(row.credentials?.mode || '').toLowerCase() === 'live') {
-      errors.push(`channels[${index}] must remain a disabled demonstration channel; configure live delivery through Channel settings.`);
+      errors.push(`channels[${index}] must stay switched off; configure live delivery through Channel settings.`);
     }
   });
   data.channelReservations.forEach((row: any, index: number) => {

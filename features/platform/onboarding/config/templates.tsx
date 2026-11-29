@@ -33,7 +33,7 @@ export interface SectionDefinition {
 export const HOTEL_TEMPLATES: Record<'full' | 'minimal' | 'custom', HotelTemplate> = {
   full: {
     name: 'Complete Setup',
-    description: 'Create a linked demonstration property with rooms, rates, guests, bookings, payments, housekeeping, and disabled channel examples.',
+    description: 'Create a complete property with rooms, rates, guests, bookings, payments, housekeeping, and channels switched off.',
     icon: <Building2 className="h-5 w-5" />,
     hotelSettings: ['The Alder House'],
     roomTypes: ['Classic Queen', 'Deluxe King', 'Family Suite'],

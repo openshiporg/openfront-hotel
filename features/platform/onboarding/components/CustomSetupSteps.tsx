@@ -39,7 +39,7 @@ export function CustomSetupSteps({ currentJson, onJsonUpdate = () => {} }: Custo
     window.setTimeout(() => setCopiedItems((previous) => ({ ...previous, [itemKey]: false })), 2000);
   };
 
-  const generateAIPrompt = () => `I need help customizing this Openfront Hotel onboarding JSON for a real property-shaped demonstration dataset.
+  const generateAIPrompt = () => `I need help customizing this Openfront Hotel onboarding JSON for my property.
 
 First summarize the current property identity, room types and amenities, rooms, public rate plans and cancellation policies, seasonal rates, inventory, guests, reservations, payments, housekeeping, maintenance, loyalty, and disabled channel examples. Then ask what should change.
 
@@ -72,13 +72,13 @@ Preserve the exact top-level structure and stable keys. Use only values supporte
     {
       number: 2,
       title: 'Copy AI Customization Prompt',
-      description: 'Use this prompt with an AI assistant to reshape the sample property safely.',
+      description: 'Use this prompt with an AI assistant to reshape the starting property safely.',
       content: <DataCard title="AI Prompt" content={generateAIPrompt()} onCopy={copyToClipboard} copied={copiedItems.prompt || false} copyKey="prompt" />,
     },
     {
       number: 3,
       title: 'Customize the Property',
-      description: 'Review identity, rooms, amenities, rates, policies, inventory, and PMS samples before applying anything.',
+      description: 'Review identity, rooms, amenities, rates, policies, inventory, and starting records before applying anything.',
       content: (
         <ul className="ml-4 list-disc space-y-1 text-sm text-muted-foreground">
           <li>Keep room, room-type, guest, reservation, channel, and inventory references aligned.</li>
