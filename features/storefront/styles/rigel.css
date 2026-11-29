@@ -423,4 +423,7 @@
   .rg-facts a { display: inline-flex; align-items: center; min-height: 44px; }
   .rg-room__name a { display: inline-flex; align-items: center; min-height: 44px; }
   .sf-header .sf-wordmark { min-height: 44px; }
+  .sf-roomcard__title a { display: inline-flex; align-items: center; min-height: 44px; }
+  .sf-compare-toggle { position: relative; }
+  .sf-compare-toggle button[role='checkbox']::after { content: ''; position: absolute; inset: 0; }
 }
