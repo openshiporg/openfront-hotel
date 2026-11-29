@@ -143,7 +143,7 @@ export function ExecutiveDashboard({
   return (
     <div className="space-y-6">
       <Callout tone={summary.unclosedHistoricalDays > 0 ? 'warning' : 'neutral'} title={`${formatStay(summary.start)} – ${formatStay(summary.end)} (end exclusive) · business date ${formatStay(summary.businessDate)}`}>
-        {summary.closedSnapshotDays} days use preserved night-audit facts; {summary.forecastDays} open or future days show scheduled occupancy. Revenue is posted folio charges and corrections only — payments and refunds are shown separately, and none of this is a bank payout reconciliation.
+        {summary.closedSnapshotDays} {summary.closedSnapshotDays === 1 ? 'day uses' : 'days use'} preserved night-audit facts; {summary.forecastDays} open or future {summary.forecastDays === 1 ? 'day shows' : 'days show'} scheduled occupancy. Revenue is posted folio charges and corrections only — payments and refunds are shown separately, and none of this is a bank payout reconciliation.
         {summary.unclosedHistoricalDays > 0 ? <span className="mt-1 block font-medium">{summary.unclosedHistoricalDays} historical days have no preserved close record. Their dated inventory and ledger are shown; missing historical outages cannot be reconstructed.</span> : null}
       </Callout>
 
@@ -247,7 +247,7 @@ export function ExecutiveDashboard({
                 </TBody>
               </DataTable>
             </div>
-            <Disclosure title="Daily on-books forecast" badge={<span className="text-xs tabular-nums text-muted-foreground">{demand.days.length} days</span>}>
+            <Disclosure title="Daily on-books forecast" badge={<span className="text-xs tabular-nums text-muted-foreground">{demand.days.length} {demand.days.length === 1 ? 'day' : 'days'}</span>}>
               <div className="overflow-hidden rounded-lg border">
                 <DataTable minWidth="min-w-[520px]">
                   <THead><tr><Th>Date</Th><Th align="right">On-books nights</Th><Th align="right">Available nights</Th><Th align="right">Quoted room revenue</Th></tr></THead>
