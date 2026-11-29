@@ -8,7 +8,7 @@ import { hotelResetActionSecret } from '@/features/keystone/lib/hotelResetAction
 import { GUEST_SESSION_COOKIE, storefrontServerGraphql } from '../lib/storefront-server-graphql';
 import { getGuestAccountBookings, type GuestAccountStaysPage } from '../lib/guest-account';
 
-export type AccountFormState = { status: 'idle' | 'error' | 'success' | 'created'; message: string; email?: string };
+export type AccountFormState = { status: 'idle' | 'error' | 'success' | 'created'; message: string; email?: string; name?: string; phone?: string };
 
 const AUTHENTICATE = `mutation($email: String!, $password: String!) {
   authenticate: authenticateUserWithPassword(email: $email, password: $password) {
@@ -90,7 +90,7 @@ export async function signInGuestAction(_previous: AccountFormState, form: FormD
 export async function createGuestAccountAction(_previous: AccountFormState, form: FormData): Promise<AccountFormState> {
   const email = field(form, 'email').toLowerCase();
   const password = String(form.get('password') || '');
-  if (password !== String(form.get('confirmPassword') || '')) return { status: 'error', message: 'The two passwords don’t match.', email };
+  if (password !== String(form.get('confirmPassword') || '')) return { status: 'error', message: 'The two passwords don’t match.', email, name: field(form, 'name'), phone: field(form, 'phone') };
   let created = false;
   let failure: string | null = null;
   try {
@@ -104,7 +104,7 @@ export async function createGuestAccountAction(_previous: AccountFormState, form
   } catch { failure = TRY_AGAIN; }
   // The account exists even when signing in afterwards failed; never ask the guest to create it again.
   if (created && failure) return { status: 'created', message: 'Your account was created, but we couldn’t sign you in. Sign in with your email and new password.', email };
-  if (failure) return { status: 'error', message: failure, email };
+  if (failure) return { status: 'error', message: failure, email, name: field(form, 'name'), phone: field(form, 'phone') };
   redirect(safeNext(form.get('next')));
 }
 

@@ -162,7 +162,7 @@ function RoomDetailContent({ slug, query, onRetry }: { slug: string; query: stri
   return <div className="sf-has-mobilebar">
     <div className="sf-wrap">
       <header className="sf-pagehead" style={{ paddingBottom: 28 }}>
-        <nav className="sf-crumbs" aria-label="Breadcrumb"><Link href={`/rooms?${query}`} className="sf-link sf-link--back" style={{ minHeight: 0 }}><ArrowLeft aria-hidden="true" />Rooms & suites</Link><ChevronRight aria-hidden="true" /><span aria-current="page">{room.name}</span></nav>
+        <nav className="sf-crumbs" aria-label="Breadcrumb"><Link href={`/rooms?${query}`} className="sf-link sf-link--back sf-link--crumb"><ArrowLeft aria-hidden="true" />Rooms & suites</Link><ChevronRight aria-hidden="true" /><span aria-current="page">{room.name}</span></nav>
         <div className="sf-pagehead__row">
           <div>
             <p className="sf-eyebrow">{room.eyebrow || 'Your room at the house'}</p>

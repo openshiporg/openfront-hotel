@@ -38,7 +38,7 @@ export function GuestFolioPanel({ bookingId, refreshKey = 0 }: { bookingId: stri
         : data.managedByProperty ? <Notice tone="info">{data.message || 'Contact the property for your statement.'}</Notice> : <>
           <p className="sf-row sf-small sf-muted" style={{ gap: 8, marginBottom: 14 }}><ReceiptText aria-hidden="true" style={{ width: 16 }} />{data.folioNumber} · <span className="sf-badge">{data.status?.replaceAll('_', ' ')}</span></p>
           <div className="sf-card" style={{ padding: '6px 20px', overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Scrollable statement entries">
-            <table className="sf-table" style={{ minWidth: 520 }}>
+            <table className="sf-table">
               <caption className="sf-sr">Recorded charges and credits in {data.currencyCode}</caption>
               <thead>
                 <tr>
@@ -50,7 +50,7 @@ export function GuestFolioPanel({ bookingId, refreshKey = 0 }: { bookingId: stri
               </thead>
               <tbody>{data.entries.map((entry, index) => <tr key={index}>
                 <td style={{ whiteSpace: 'nowrap' }} className="sf-muted">{entry.date}</td>
-                <th scope="row">{entry.description}</th>
+                <th scope="row" style={{ overflowWrap: 'anywhere' }}>{entry.description}</th>
                 <td className="sf-r">{entry.direction === 'debit' ? money(entry.amountMinor, data.currencyCode) : '—'}</td>
                 <td className="sf-r">{entry.direction === 'credit' ? money(entry.amountMinor, data.currencyCode) : '—'}</td>
               </tr>)}</tbody>

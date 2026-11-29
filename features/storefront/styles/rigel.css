@@ -409,13 +409,14 @@
 }
 
 /* Finger-sized tap targets on touch screens: every link and tab is at least 44px tall. */
+.sf-link--crumb { min-height: 0; }
 @media (pointer: coarse), (max-width: 767px) {
   .sf-footer ul { gap: 0; }
   .sf-footer ul a, .sf-footer address a { display: inline-flex; align-items: center; min-height: 44px; }
   .sf-footer address { gap: 0; }
   .sf-footer address > :not(a) { padding-block: 5px; }
   .sf-segment { --seg-h: 44px; }
-  .sf-link, .sf-btn--sm, .sf-compare-toggle, .sf-comparebar .sf-btn--sm { min-height: 44px; }
+  .sf-link, .sf-link--crumb, .sf-btn--sm, .sf-compare-toggle, .sf-comparebar .sf-btn--sm { min-height: 44px; }
   .sf-chip { min-height: 44px; }
   .sf-stepper__control .sf-iconbtn { width: 44px; height: 44px; }
   .sf-night--more button { min-height: 44px; }
@@ -424,6 +425,8 @@
   .rg-room__name a { display: inline-flex; align-items: center; min-height: 44px; }
   .sf-header .sf-wordmark { min-height: 44px; }
   .sf-roomcard__title a { display: inline-flex; align-items: center; min-height: 44px; }
+  .sf-result__info .sf-h3 a { display: inline-flex; align-items: center; min-height: 44px; }
+  .sf-stay__day, .sf-stay__blank { height: 44px; }
   .sf-compare-toggle { position: relative; }
   .sf-compare-toggle button[role='checkbox']::after { content: ''; position: absolute; inset: 0; }
 }

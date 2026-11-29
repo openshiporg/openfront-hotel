@@ -45,7 +45,7 @@ function CreateAccountForm({ email, next, onEmail, onPending, onCreated }: FormP
     <input type="hidden" name="next" value={next} />
     <label className="sf-field" htmlFor="create-name">
       <span className="sf-label">Full name</span>
-      <input id="create-name" name="name" type="text" autoComplete="name" required maxLength={120} className="sf-input" />
+      <input id="create-name" name="name" type="text" autoComplete="name" required maxLength={120} defaultValue={state.name || ''} className="sf-input" />
     </label>
     <label className="sf-field" htmlFor="create-email">
       <span className="sf-label">Email</span>
@@ -54,7 +54,7 @@ function CreateAccountForm({ email, next, onEmail, onPending, onCreated }: FormP
     </label>
     <label className="sf-field" htmlFor="create-phone">
       <span className="sf-label">Phone <small>(optional)</small></span>
-      <input id="create-phone" name="phone" type="tel" autoComplete="tel" maxLength={40} className="sf-input" />
+      <input id="create-phone" name="phone" type="tel" autoComplete="tel" maxLength={40} defaultValue={state.phone || ''} className="sf-input" />
     </label>
     <label className="sf-field" htmlFor="create-password">
       <span className="sf-label">Password</span>
