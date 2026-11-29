@@ -134,7 +134,7 @@ function NullableFieldWrapper({
             disabled={isReadOnly}
           />
           <Label htmlFor={nullId} className="text-sm text-gray-600">
-            Set field as null
+            Leave empty
           </Label>
         </div>
       )}

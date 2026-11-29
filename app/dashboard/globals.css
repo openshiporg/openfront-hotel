@@ -191,3 +191,16 @@ h3.tiptap-heading + h2.tiptap-heading {
 		font-size: 16px;
 	}
 }
+
+/* Finger-sized controls on phones. */
+@media (pointer: coarse) and (max-width: 767px) {
+	[data-slot='button'],
+	[data-slot='sidebar-trigger'],
+	[data-slot='tabs-trigger'],
+	[role='tab'],
+	[role='combobox'],
+	[role='menuitem'] {
+		min-height: 44px;
+		min-width: 44px;
+	}
+}

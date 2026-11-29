@@ -219,7 +219,9 @@ export function ListTable({
   };
 
   // Convert Set to Array for rendering
-  const selectedFieldsArray = Array.from(selectedFields);
+  // The record id is only shown when it is the one column there is; every row has a View link.
+  const allSelectedFields = Array.from(selectedFields);
+  const selectedFieldsArray = allSelectedFields.length > 1 ? allSelectedFields.filter((fieldKey) => fieldKey !== 'id') : allSelectedFields;
 
   return (
     <div className="relative">

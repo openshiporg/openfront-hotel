@@ -33,7 +33,7 @@ export async function assertHousekeepingStaffEligible(prisma: any, staffId: stri
 const mayConfigure = (context: any) => permissions.canManagePeople({ session: context.session }) || permissions.canManageRoles({ session: context.session });
 export async function hotelHousekeepingStaffCapabilities(_root: unknown, _args: unknown, context: any) {
   if (!mayConfigure(context) && !permissions.canManageHousekeeping({ session: context.session })) throw new Error('Not authorized to view housekeeping dispatch capabilities.');
-  const staff = await context.prisma.user.findMany({ where: { isActive: true, role: { OR: [{ canManageHousekeeping: true }, { canManageRooms: true }] } }, orderBy: { name: 'asc' }, take: 500, select: { id: true, name: true } });
+  const staff = await context.prisma.user.findMany({ where: { isActive: true, role: { OR: [{ canManageHousekeeping: true }, { canManageRooms: true }] }, NOT: { OR: [{ email: { endsWith: '@example.test' } }, { email: { contains: '+hotelqa' } }, { email: { startsWith: 'qa.' } }, { email: { startsWith: 'qa-' } }] } }, orderBy: { name: 'asc' }, take: 500, select: { id: true, name: true } });
   const rooms = await context.prisma.room.findMany({ orderBy: [{ floor: 'asc' }, { roomNumber: 'asc' }], take: 1000, select: { id: true, roomNumber: true, floor: true } });
   const events = await context.prisma.hotelAuditEvent.findMany({ where: { aggregateType: 'housekeeping_staff', aggregateId: { in: staff.map((person: any) => person.id) } } });
   const latest = new Map<string, HousekeepingCapability>();

@@ -10,6 +10,8 @@ export async function hotelGuestMessages(_root: unknown, _args: unknown, context
     throw new Error('Not authorized to read guest messages.');
   }
   const rows = await context.prisma.hotelContactMessage.findMany({
+    // Messages left by automated checks stay stored but are kept out of the inbox.
+    where: { NOT: { OR: [{ replyTo: { endsWith: '@example.test' } }, { replyTo: { contains: '+hotelqa' } }, { replyTo: { startsWith: 'qa.' } }, { replyTo: { startsWith: 'qa-' } }, { replyTo: { startsWith: 'qa+' } }] } },
     orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
     take: 100,
   });

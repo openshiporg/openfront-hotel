@@ -23,6 +23,20 @@ import MaintenanceCommercialPanel from '../MaintenanceCommercialPanel';
 
 const maintenancePriorityOrder: Record<string, number> = { emergency: 4, high: 3, medium: 2, low: 1 };
 
+const ISO_STAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/;
+
+/** Request history as staff read it: readable times, no record-keeping lines. */
+function readableNotes(notes?: string | null) {
+  if (!notes) return '';
+  return notes.split('\n').map((line) => {
+    const text = line.trim();
+    if (!text || /^Created from /i.test(text)) return '';
+    const stamped = text.match(new RegExp(`^\\[(${ISO_STAMP.source})\\]\\s*(.*)$`));
+    if (stamped) return `${formatDateTime(stamped[1])} · ${stamped[2]}`;
+    return text.replace(new RegExp(`\\s*(?:at\\s+)?${ISO_STAMP.source}`, 'g'), '').trim();
+  }).filter(Boolean).join('\n');
+}
+
 interface MaintenanceRequestItem {
   id: string;
   title: string;
@@ -155,7 +169,7 @@ export function MaintenancePage() {
                           {request.createdAt ? <span>Reported {formatDateTime(request.createdAt)}</span> : null}
                           {request.completedAt ? <span>Completed {formatDateTime(request.completedAt)}</span> : null}
                         </div>
-                        {request.notes ? <p className="max-w-3xl whitespace-pre-line text-sm text-muted-foreground">{request.notes}</p> : null}
+                        {readableNotes(request.notes) ? <p className="max-w-3xl whitespace-pre-line text-sm text-muted-foreground">{readableNotes(request.notes)}</p> : null}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         {step ? (

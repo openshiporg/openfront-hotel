@@ -79,7 +79,7 @@ export const RatePlan = list({
       label: 'Seasonal Adjustments',
       ui: {
         description: 'JSON object with seasonal rate adjustments (e.g., { "summer": 1.2, "winter": 0.9 })',
-        createView: { fieldMode: 'edit' },
+        createView: { fieldMode: 'hidden' },
         itemView: { fieldMode: 'edit' },
       },
       defaultValue: {
@@ -176,7 +176,7 @@ export const RatePlan = list({
       label: 'Applicable Days',
       ui: {
         description: 'Days of week when this rate applies',
-        createView: { fieldMode: 'edit' },
+        createView: { fieldMode: 'hidden' },
         itemView: { fieldMode: 'edit' },
       },
       defaultValue: {

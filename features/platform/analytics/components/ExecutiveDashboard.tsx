@@ -237,7 +237,7 @@ export function ExecutiveDashboard({
                 <TBody>
                   {demand.pace.map((row: any) => (
                     <Tr key={row.daysAgo}>
-                      <Td>{row.daysAgo} days earlier</Td>
+                      <Td>{row.daysAgo} {Number(row.daysAgo) === 1 ? 'day' : 'days'} earlier</Td>
                       <Td className="text-muted-foreground">{row.asOfBusinessDate || 'No preserved baseline'}</Td>
                       <Td numeric align="right">{row.priorRoomNights ?? '—'}</Td>
                       <Td numeric align="right">{row.pickupRoomNights ?? '—'}</Td>

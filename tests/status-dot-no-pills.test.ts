@@ -29,7 +29,7 @@ test('staff screens do not use Badge components or pill colour sets', () => {
 test('folio credits read as "Credit owed" instead of a negative balance', () => {
   const source = readFileSync('features/platform/folios/screens/FoliosPage.tsx', 'utf8');
   assert.match(source, /label: 'Credit owed', value: formatMoney\(-openBalanceMinor/);
-  assert.match(source, /'Credit owed' : 'Balance'/);
+  assert.match(source, /dueMinor < 0 \? 'Credit owed' : unpostedMinor > 0 \? 'Due for the stay' : 'Balance'/);
 });
 
 test('reservations header names the property time zone instead of UTC', () => {

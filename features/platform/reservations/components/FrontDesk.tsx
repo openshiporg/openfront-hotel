@@ -611,10 +611,13 @@ function RoomAssigner({
   const compatibleRooms = rooms.filter((room) => room.roomType?.id === reservation.roomTypeId);
   if (!compatibleRooms.length) {
     return (
-      <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-        <ClipboardList className="size-3.5 shrink-0" aria-hidden="true" />
-        No ready {reservation.roomTypeName || 'room'} available
-      </p>
+      <div className="text-xs">
+        <p className="flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400">
+          <ClipboardList className="size-3.5 shrink-0" aria-hidden="true" />
+          No ready {reservation.roomTypeName || 'room'} available
+        </p>
+        <p className="mt-0.5 text-muted-foreground">Ask housekeeping to release a room, then press Refresh.</p>
+      </div>
     );
   }
   return (

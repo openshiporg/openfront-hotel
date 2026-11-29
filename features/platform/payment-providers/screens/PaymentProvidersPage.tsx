@@ -106,7 +106,6 @@ export function PaymentProvidersPage() {
                     <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg border text-sm font-semibold', state === 'configured' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-muted text-muted-foreground')}>{provider.name.slice(0, 1).toUpperCase()}</span>
                     <div className="min-w-0">
                       <p className="font-medium [overflow-wrap:anywhere]">{provider.name}</p>
-                      <p className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{provider.code}</p>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-3 pl-13 sm:pl-0">

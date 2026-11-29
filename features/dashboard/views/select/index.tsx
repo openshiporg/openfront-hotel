@@ -108,7 +108,7 @@ function NullableFieldWrapper({
           autoFocus={autoFocus}
         />
         <Label htmlFor={nullId} className="text-sm text-muted-foreground">
-          Set field as null
+          Leave empty
         </Label>
       </div>
     </div>
