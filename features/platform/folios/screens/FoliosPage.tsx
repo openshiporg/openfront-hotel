@@ -68,6 +68,7 @@ type Folio = {
     checkInDate: string;
     checkOutDate: string;
     status: string;
+    balanceDueMinor?: number | null;
   } | null;
   entries: FolioEntry[];
   debitMinor: number;
@@ -265,6 +266,10 @@ export function FoliosPage() {
   const ledgerEntries = folios.reduce((sum, folio) => sum + folio.entries.length, 0);
   const statusCount = (value: string) => folios.filter((folio) => folio.status === value).length;
   const amountMinor = dollarsToMinor(action.amount);
+  // What the desk should collect: posted entries plus stay charges the night audit has not posted yet.
+  const liveStay = Boolean(selected?.booking && !selected.groupBlock && ['pending', 'confirmed', 'checked_in'].includes(selected.booking.status));
+  const dueMinor = selected ? (liveStay && typeof selected.booking?.balanceDueMinor === 'number' ? selected.booking.balanceDueMinor : selected.balanceMinor) : 0;
+  const unpostedMinor = selected ? dueMinor - selected.balanceMinor : 0;
   const canClose = Boolean(selected && selected.balanceMinor === 0 && selected.booking && ['checked_out', 'cancelled', 'no_show'].includes(selected.booking.status));
   const approvalTarget = overdueBooking?.id || selected?.booking?.id || selected?.id;
 
@@ -410,8 +415,9 @@ export function FoliosPage() {
                       </div>
                     </div>
                     <div className="sm:text-right">
-                      <p className="text-xs text-muted-foreground">{selectedTotals.balanceMinor < 0 ? 'Credit owed' : 'Balance'}</p>
-                      <p className={cn('text-2xl font-semibold tracking-tight tabular-nums', selected.balanceMinor > 0 && 'text-amber-700 dark:text-amber-400', selectedTotals.balanceMinor < 0 && 'text-emerald-700 dark:text-emerald-400')}>{formatMoney(Math.abs(selectedTotals.balanceMinor), selected.currencyCode)}</p>
+                      <p className="text-xs text-muted-foreground">{dueMinor < 0 ? 'Credit owed' : unpostedMinor > 0 ? 'Due for the stay' : 'Balance'}</p>
+                      <p data-qa="folio-due" className={cn('text-2xl font-semibold tracking-tight tabular-nums', dueMinor > 0 && 'text-amber-700 dark:text-amber-400', dueMinor < 0 && 'text-emerald-700 dark:text-emerald-400')}>{formatMoney(Math.abs(dueMinor), selected.currencyCode)}</p>
+                      {unpostedMinor > 0 ? <p className="mt-0.5 max-w-[16rem] text-xs text-muted-foreground sm:ml-auto">Includes {formatMoney(unpostedMinor, selected.currencyCode)} of room charges that post at the night audit.</p> : null}
                     </div>
                   </div>
                   <div className="grid grid-cols-3 divide-x border-b text-sm">
@@ -453,7 +459,7 @@ export function FoliosPage() {
                 </Panel>
 
                 {settlementBookingId && selected.status === 'open' && !stale && ['pending', 'confirmed', 'checked_in'].includes(selected.booking?.status || '') ? (
-                  <DeskCardPayment bookingId={settlementBookingId} balanceMinor={selected.balanceMinor} currency={selected.currencyCode || 'USD'} onPaid={fetchFolios} />
+                  <DeskCardPayment bookingId={settlementBookingId} balanceMinor={dueMinor} currency={selected.currencyCode || 'USD'} onPaid={fetchFolios} />
                 ) : null}
 
                 {settlementBookingId && selected.status === 'open' && !stale ? (
@@ -461,7 +467,7 @@ export function FoliosPage() {
                     <PanelHeader title="Settlement & correction" description="Record payments and post charges or credits. Posted entries are never edited; corrections add a new entry." />
                     <PanelBody className="space-y-4">
                       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <Field label="Amount" htmlFor="folio-amount" hint={action.amount.trim() && amountMinor === null ? 'Enter a dollar amount, like 25 or 25.50.' : 'In dollars, like 25.50.'}>
+                        <Field label="Amount" htmlFor="folio-amount" hint={action.amount.trim() && amountMinor === null ? 'Enter a dollar amount, like 25 or 25.50.' : dueMinor > 0 ? <button type="button" className="underline underline-offset-2" onClick={() => setAction({ ...action, amount: (dueMinor / 100).toFixed(2), description: action.description || 'Payment at the desk' })}>Use the full {formatMoney(dueMinor, selected.currencyCode)} due</button> : 'In dollars, like 25.50.'}>
                           <div className="relative">
                             <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
                             <FieldInput id="folio-amount" className="pl-7" type="text" inputMode="decimal" placeholder="0.00" autoComplete="off" aria-invalid={action.amount.trim() !== '' && amountMinor === null} value={action.amount} onChange={e => setAction({ ...action, amount: e.target.value })} />

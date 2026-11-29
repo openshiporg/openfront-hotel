@@ -25,7 +25,7 @@ const FOLIO_WORKSPACE = String.raw`
       overdueExceptions { id confirmationNumber guestName checkOutDate status balanceDue }
       folios {
         id folioNumber status currencyCode openedAt debitMinor creditMinor balanceMinor settlementBookingId groupBlock { id name }
-        booking { id confirmationNumber guestName checkInDate checkOutDate status }
+        booking { id confirmationNumber guestName checkInDate checkOutDate status balanceDueMinor }
         entries {
           id postingKey entryType direction amountMinor currencyCode description
           serviceDate postedAt sourceType taxCategorySnapshot reversesId reversedById

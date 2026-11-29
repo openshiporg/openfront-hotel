@@ -488,10 +488,11 @@ function QueueRow({
               </div>
             )}
           </div>
-          <div className="whitespace-nowrap text-right">
-            <p className={cn('text-sm font-medium tabular-nums', balance > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-foreground')}>{formatMoney(reservation.balanceDue)}</p>
-            <p className="text-xs text-muted-foreground">{balance > 0 ? 'Balance due' : 'Settled'}</p>
-          </div>
+          {/* The balance opens the folio: taking payment is the next step whenever money is owed. */}
+          <button type="button" onClick={onOpenFolio} aria-label={`${balance > 0 ? 'Take payment' : 'Open folio'} for ${reservation.guestName}`} className="-mx-2 -my-1 min-h-11 whitespace-nowrap rounded-md px-2 py-1 text-right transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className={cn('block text-sm font-medium tabular-nums', balance > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-foreground')}>{formatMoney(reservation.balanceDue)}</span>
+            <span className={cn('block text-xs', balance > 0 ? 'font-medium text-foreground underline underline-offset-2' : 'text-muted-foreground')}>{balance > 0 ? 'Take payment' : 'Settled'}</span>
+          </button>
         </div>
 
         {/* Natural width: a fixed width let "Check out" spill over the balance column. */}
