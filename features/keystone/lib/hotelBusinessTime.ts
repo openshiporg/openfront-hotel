@@ -25,6 +25,19 @@ export function propertyCalendarDate(now: Date, timeZone: string) {
   return new Date(`${p.year}-${p.month}-${p.day}T00:00:00.000Z`);
 }
 
+/**
+ * The earliest arrival date that can still be sold. Normally the property calendar date; in the hours after
+ * midnight before the night audit closes the day, it is the still-open business date (a late walk-in books "tonight").
+ * A business date more than one day behind the calendar is ignored.
+ */
+export function earliestSellableArrivalDate(now: Date, timeZone: string, currentBusinessDate?: Date | string | null) {
+  const calendar = propertyCalendarDate(now, timeZone);
+  if (!currentBusinessDate) return calendar;
+  const business = new Date(currentBusinessDate); business.setUTCHours(0, 0, 0, 0);
+  if (Number.isNaN(business.getTime())) return calendar;
+  return calendar.getTime() - business.getTime() === 86_400_000 ? business : calendar;
+}
+
 /** True when a scheduled service date has already fallen behind the property's local calendar date. */
 export function isPastPropertyCalendarDate(serviceDate: string | Date, now: Date, timeZone: string) {
   const scheduled = new Date(serviceDate);

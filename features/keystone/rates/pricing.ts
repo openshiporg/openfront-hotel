@@ -2,7 +2,7 @@ import { loadRateEconomics } from './economics';
 import { resolveDerivedRateAmount } from './derived';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { hotelStayDates } from '../inventory/roomAvailability';
-import { propertyArrivalInstant, propertyCalendarDate } from '../lib/hotelBusinessTime';
+import { earliestSellableArrivalDate, propertyArrivalInstant } from '../lib/hotelBusinessTime';
 import { hashLifecycleRequest } from '../lib/hotelLifecycle';
 import { GuestRuleError } from '../lib/guestRuleError';
 
@@ -68,7 +68,8 @@ export async function calculateHotelPrice(context: any, input: HotelPriceInput, 
   if (ratePlan.maximumStay && days.length > ratePlan.maximumStay) {
     throw new GuestRuleError(`This rate allows at most ${ratePlan.maximumStay} nights.`);
   }
-  const now = new Date(); const advanceDays = Math.floor((checkIn.getTime() - propertyCalendarDate(now, settings.timeZone || 'UTC').getTime()) / 86_400_000);
+  const now = new Date(); const businessClock = options.existingStay ? null : await context.prisma.hotelBusinessDate.findUnique({ where: { id: 1 } });
+  const advanceDays = Math.floor((checkIn.getTime() - earliestSellableArrivalDate(now, settings.timeZone || 'UTC', businessClock?.currentBusinessDate).getTime()) / 86_400_000);
   if (!options.existingStay && advanceDays < 0) throw new GuestRuleError('Check-in date has already passed. Choose today or a later date.');
   if (!options.existingStay && advanceDays < Number(ratePlan.advanceBookingMin || 0)) {
     throw new GuestRuleError(`This rate must be booked at least ${Number(ratePlan.advanceBookingMin || 0)} days ahead.`);
