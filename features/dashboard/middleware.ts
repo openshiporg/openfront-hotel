@@ -140,7 +140,10 @@ export async function handleDashboardRoutes(
   }
 
   // A platform page the role holds no permission for does not exist for it: 404.
-  const platformSlug = pathname.match(/^\/dashboard\/platform\/([^/]+)/)?.[1];
+  // The short addresses /dashboard/housekeeping and /dashboard/reservations open the same screens,
+  // so they answer to the same role check.
+  const platformSlug = pathname.match(/^\/dashboard\/platform\/([^/]+)/)?.[1]
+    || pathname.match(/^\/dashboard\/(housekeeping|reservations)(?:\/|$)/)?.[1];
   if (user && platformSlug) {
     const item = platformNavItems.find((i) => i.href === `/platform/${platformSlug}`);
     if (item && !roleCanUsePlatformItem(item, user)) {
