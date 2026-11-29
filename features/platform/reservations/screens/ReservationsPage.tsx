@@ -175,7 +175,7 @@ export function ReservationsPage() {
     try {
       unwrapAction(await cancelReservationAction(bookingId));
       await fetchCalendarData();
-      toast.success('Cancellation recorded', { description: 'Policy, folio, refund, inventory, and communication work were persisted.' });
+      toast.success('Cancellation recorded', { description: 'The cancellation policy was applied to the folio and the room is released.' });
     } catch (error) {
       await fetchCalendarData();
       toast.error('Cancellation refused', { description: error instanceof Error ? error.message : 'The cancellation was not saved.' });

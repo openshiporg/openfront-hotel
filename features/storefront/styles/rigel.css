@@ -407,3 +407,20 @@
   .rg-room__copy { font-size: 0.9rem; line-height: 1.45; }
   .rg-room__bed { font-size: 0.85rem; }
 }
+
+/* Finger-sized tap targets on touch screens: every link and tab is at least 44px tall. */
+@media (pointer: coarse), (max-width: 767px) {
+  .sf-footer ul { gap: 0; }
+  .sf-footer ul a, .sf-footer address a { display: inline-flex; align-items: center; min-height: 44px; }
+  .sf-footer address { gap: 0; }
+  .sf-footer address > :not(a) { padding-block: 5px; }
+  .sf-segment { --seg-h: 44px; }
+  .sf-link, .sf-btn--sm, .sf-compare-toggle, .sf-comparebar .sf-btn--sm { min-height: 44px; }
+  .sf-chip { min-height: 44px; }
+  .sf-stepper__control .sf-iconbtn { width: 44px; height: 44px; }
+  .sf-night--more button { min-height: 44px; }
+  .rg-textlink { min-height: 44px; }
+  .rg-facts a { display: inline-flex; align-items: center; min-height: 44px; }
+  .rg-room__name a { display: inline-flex; align-items: center; min-height: 44px; }
+  .sf-header .sf-wordmark { min-height: 44px; }
+}

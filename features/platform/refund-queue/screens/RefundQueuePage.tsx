@@ -130,7 +130,7 @@ export default function RefundQueuePage() {
                         <StatusPill kind="delivery" value={intent.status} />
                         <span className="text-xs tabular-nums text-muted-foreground">{intent.attempts} attempt{intent.attempts === 1 ? '' : 's'}</span>
                       </div>
-                      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{humanize(intent.reason)} · <span className="font-mono">{intent.intentKey}</span></p>
+                      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{humanize(intent.reason)}</p>
                       {intent.lastError ? <p className="font-mono text-xs text-rose-700 [overflow-wrap:anywhere] dark:text-rose-300">{intent.lastError}</p> : null}
                     </div>
                     {intent.status === 'dead_letter' ? (

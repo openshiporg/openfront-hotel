@@ -149,7 +149,7 @@ export function StaffReservationForm({
         source: form.source,
         status: form.status,
       }));
-      toast.success('Reservation created', { description: `Confirmation ${booking.confirmationNumber} was persisted.` });
+      toast.success('Reservation created', { description: `Confirmation ${booking.confirmationNumber}.` });
       setOpen(false);
       setQuote(null);
       idempotencyKeyRef.current = null;

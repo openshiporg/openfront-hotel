@@ -14,7 +14,7 @@ import { FieldInput } from '@/features/platform/components/Form';
 import { PlatformPage } from '@/features/platform/components/PlatformPage';
 import { StatStrip } from '@/features/platform/components/Stats';
 import { StatusPill, Tag } from '@/features/platform/components/StatusPill';
-import { CopyId, Panel, PanelHeader, PanelToolbar } from '@/features/platform/components/Surface';
+import { Panel, PanelHeader, PanelToolbar } from '@/features/platform/components/Surface';
 import { WorkspaceControls, WorkspaceEmpty, WorkspaceError, WorkspaceLoading, WorkspaceSelect } from '@/features/platform/components/WorkspaceControls';
 import { humanize } from '@/features/platform/lib/format';
 import { applyWorkspaceView, workspaceResultLabel } from '@/features/platform/lib/workspace';
@@ -335,7 +335,6 @@ export function RatePlansPage() {
                         <Td>
                           <div className="flex flex-wrap items-center gap-1.5"><p className="font-medium">{plan.name}</p>{plan.isPromotional ? <StatusPill tone="accent" label={plan.promoCode ? `Promo · ${plan.promoCode}` : 'Promo'} /> : null}</div>
                           {plan.description ? <p className="mt-0.5 line-clamp-1 max-w-xs text-xs text-muted-foreground">{plan.description}</p> : null}
-                          <CopyId value={plan.id} label="ID" className="mt-1 max-w-[12rem]" />
                         </Td>
                         <Td>
                           <div className="flex flex-col items-start gap-1">

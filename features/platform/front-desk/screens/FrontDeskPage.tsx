@@ -181,10 +181,10 @@ export function FrontDeskPage() {
         toast.error('Cancellation refused', { description: response.message });
         return;
       }
-      toast.success('Cancellation recorded', { description: 'Policy, refund, folio, and delivery work were persisted.' });
+      toast.success('Cancellation recorded', { description: 'The cancellation policy was applied to the folio and the room is released.' });
     } catch (error) {
       await fetchFrontDeskData();
-      toast.error('Cancellation refused', { description: error instanceof Error ? error.message : 'Cancellation was not persisted.' });
+      toast.error('Cancellation refused', { description: error instanceof Error ? error.message : 'The reservation was not cancelled.' });
     }
   }, [fetchFrontDeskData]);
 
