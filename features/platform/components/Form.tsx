@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 /** Dense control height shared by inputs and selects inside operator forms. */
-const CONTROL = 'h-9 px-3 text-sm';
+const CONTROL = 'h-11 px-3 text-sm md:h-9';
 
 export function Field({
   label,
