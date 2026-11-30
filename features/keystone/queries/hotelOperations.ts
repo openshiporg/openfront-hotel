@@ -233,6 +233,8 @@ export const hotelOperationsTypeDefs = String.raw`
   type HotelFolioOperations {
     folios: [HotelFolioProjection!]!
     overdueExceptions: [HotelReservationProjection!]!
+    missedArrivals: [HotelReservationProjection!]!
+    openDueMinor: Int!
     targetFolioId: ID
     targetMissing: Boolean!
   }
@@ -819,7 +821,27 @@ export const hotelOperationsResolvers = {
         where: { status: 'checked_in', checkOutDate: { lte: clock.currentBusinessDate } },
         orderBy: [{ checkOutDate: 'asc' }, { id: 'asc' }], take: 100, include: reservationInclude,
       }) : [];
+      // Reservations whose whole stay is behind the business date but that never checked in: staff
+      // must mark them no-show or cancel them, or their balance sits on the books unseen.
+      const missedArrivals = clock ? await context.prisma.booking.findMany({
+        where: { status: { in: ['pending', 'confirmed'] }, checkOutDate: { lte: clock.currentBusinessDate } },
+        orderBy: [{ checkOutDate: 'asc' }, { id: 'asc' }], take: 100, include: reservationInclude,
+      }) : [];
+      // Same figure as Analytics "Open folio exposure": every open folio, where a live single stay
+      // counts what is still due on it (a prepaid stay is not owed back before its nights post).
+      const openForDue = await context.prisma.folio.findMany({
+        where: { status: 'open' }, take: 2_001,
+        select: { groupBlockId: true, booking: { select: { status: true, balanceDueMinor: true } }, entries: { select: { direction: true, amountMinor: true } } },
+      });
+      if (openForDue.length > 2_000) throw new Error('Open folios exceed the supported 2,000-record bound.');
+      const openDueMinor = openForDue.reduce((total: number, folio: any) => {
+        const liveStay = folio.booking && !folio.groupBlockId && ['pending', 'confirmed', 'checked_in'].includes(folio.booking.status);
+        return total + (liveStay ? Number(folio.booking.balanceDueMinor || 0)
+          : folio.entries.reduce((sum: number, entry: any) => sum + (entry.direction === 'debit' ? entry.amountMinor : -entry.amountMinor), 0));
+      }, 0);
       return {
+        missedArrivals: missedArrivals.map(mapReservation),
+        openDueMinor,
         targetFolioId: target?.id || null,
         targetMissing: Boolean(requestedBookingId) && !target,
         overdueExceptions: overdueExceptions.map(mapReservation),

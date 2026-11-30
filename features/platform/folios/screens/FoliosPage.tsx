@@ -31,6 +31,7 @@ import {
   getFolioWorkspace,
   postFolioEntryAction,
   recordFolioPaymentAction,
+  resolveMissedArrivalAction,
   resolveOverdueStayAction,
   reverseFolioEntryAction,
   runNightAuditAction,
@@ -114,6 +115,9 @@ export function FoliosPage() {
   const [businessDate, setBusinessDate] = React.useState<string>('');
   const [businessDateCurrent, setBusinessDateCurrent] = React.useState<boolean | null>(null);
   const [overdue, setOverdue] = React.useState<any[]>([]);
+  const [missed, setMissed] = React.useState<any[]>([]);
+  const [openDueMinor, setOpenDueMinor] = React.useState<number | null>(null);
+  const [missedBusy, setMissedBusy] = React.useState<string | null>(null);
   const [action, setAction] = React.useState({ amount: '', description: '', method: 'cash', direction: 'debit', approvalId: '' });
   const [busy, setBusy] = React.useState(false);
   const [reversalEntry, setReversalEntry] = React.useState<FolioEntry | null>(null);
@@ -136,13 +140,15 @@ export function FoliosPage() {
     setError(null);
     try {
       const data = await getFolioWorkspace(requestedBookingId) as {
-        hotelFolioOperations: { folios: Folio[]; overdueExceptions: any[]; targetFolioId: string | null; targetMissing: boolean };
+        hotelFolioOperations: { folios: Folio[]; overdueExceptions: any[]; missedArrivals: any[]; openDueMinor: number; targetFolioId: string | null; targetMissing: boolean };
         hotelNightAuditOperations: { currentBusinessDate: string };
       };
       const operations = data.hotelFolioOperations;
       const folios = operations?.folios || [];
       setBusinessDate(data.hotelNightAuditOperations?.currentBusinessDate || '');
       setOverdue(operations?.overdueExceptions || []);
+      setMissed(operations?.missedArrivals || []);
+      setOpenDueMinor(typeof operations?.openDueMinor === 'number' ? operations.openDueMinor : null);
       setFolios(folios);
       setTargetMissing(Boolean(operations?.targetMissing));
       // A linked reservation opens exactly its own folio (or its group master folio), never another one.
@@ -259,9 +265,21 @@ export function FoliosPage() {
   const selectedTotals = selected || null;
   // A prepaid stay reads as a credit until the night audit posts its room nights; count what is really due.
   const stayDueMinor = (folio: (typeof folios)[number]) => (folio.booking && !folio.groupBlock && ['pending', 'confirmed', 'checked_in'].includes(folio.booking.status) && typeof folio.booking.balanceDueMinor === 'number' ? folio.booking.balanceDueMinor : folio.balanceMinor);
-  const openBalanceMinor = folios
+  // The server totals every open folio (same figure as Analytics); the loaded list is only a fallback.
+  const openBalanceMinor = openDueMinor ?? folios
     .filter((folio) => folio.status === 'open')
     .reduce((sum, folio) => sum + stayDueMinor(folio), 0);
+  const resolveMissed = async (booking: any, outcome: 'no_show' | 'cancel') => {
+    setMissedBusy(`${booking.id}:${outcome}`);
+    try {
+      const attempt = await operationAttempt(`missed-arrival-${outcome}`, { bookingId: booking.id });
+      unwrapAction(await resolveMissedArrivalAction(booking.id, outcome, attempt.key));
+      attempt.complete();
+      toast.success(outcome === 'no_show' ? `${booking.confirmationNumber} marked no-show` : `${booking.confirmationNumber} cancelled`);
+      await fetchFolios();
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'The reservation was not updated.'); }
+    finally { setMissedBusy(null); }
+  };
 
   const settlementBookingId = selected?.settlementBookingId || selected?.booking?.id;
   const openFolios = folios.filter((folio) => folio.status === 'open');
@@ -302,10 +320,10 @@ export function FoliosPage() {
         items={[
           { label: 'Open folios', value: openFolios.length, tone: 'info', hint: `${folios.length} loaded`, onSelect: () => setStatusFilter(statusFilter === 'open' ? 'all' : 'open'), active: statusFilter === 'open' },
           openBalanceMinor < 0
-            ? { label: 'Credit owed', value: formatMoney(-openBalanceMinor, 'USD'), tone: 'success', hint: 'Guest credit across the open folios listed here (50 most recent)' }
-            : { label: 'Open balance', value: formatMoney(openBalanceMinor, 'USD'), tone: openBalanceMinor > 0 ? 'warning' : 'success', hint: 'Across the open folios listed here (50 most recent); Analytics covers all' },
+            ? { label: 'Credit owed', value: formatMoney(-openBalanceMinor, 'USD'), tone: 'success', hint: 'Guest credit across all open folios' }
+            : { label: 'Open balance', value: formatMoney(openBalanceMinor, 'USD'), tone: openBalanceMinor > 0 ? 'warning' : 'success', hint: 'Still due across all open folios' },
           { label: 'Ledger entries', value: ledgerEntries, hint: 'Immutable postings' },
-          { label: 'Overdue stays', value: overdue.length, tone: overdue.length ? 'danger' : 'neutral', hint: overdue.length ? 'Need an explicit resolution' : 'None past departure' },
+          { label: 'Overdue stays', value: overdue.length + missed.length, tone: overdue.length + missed.length ? 'danger' : 'neutral', hint: overdue.length + missed.length ? 'Past departure, need a resolution' : 'None past departure' },
         ]}
       />
 
@@ -320,6 +338,26 @@ export function FoliosPage() {
         <Callout tone="warning" title="This reservation’s folio is not available">
           No folio was found for the linked reservation, or you can’t view it. Choose a folio from the list instead.
         </Callout>
+      ) : null}
+
+      {missed.length > 0 ? (
+        <Panel className="border-rose-500/30">
+          <PanelHeader title="Stays that never arrived" description="These reservations are past their departure date but were never checked in. Mark each one no-show (the rate's no-show terms apply) or cancel it (its cancellation terms apply)." icon={AlertTriangle} />
+          <ul className="divide-y">
+            {missed.map((booking) => (
+              <li key={booking.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div className="min-w-0">
+                  <p className="font-medium">{booking.guestName} <span className="font-mono text-xs font-normal text-muted-foreground">{booking.confirmationNumber}</span></p>
+                  <p className="text-xs text-muted-foreground">Was due {formatDate(booking.checkInDate)} to {formatDate(booking.checkOutDate)}{Number(booking.balanceDue || 0) > 0 ? ` · ${formatMoney(Math.round(Number(booking.balanceDue) * 100), 'USD')} unpaid` : ''}</p>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" className="text-rose-700 dark:text-rose-400" disabled={stale || Boolean(missedBusy)} onClick={() => resolveMissed(booking, 'no_show')}>Mark no-show</Button>
+                  <Button variant="outline" size="sm" disabled={stale || Boolean(missedBusy)} onClick={() => resolveMissed(booking, 'cancel')}>Cancel</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       ) : null}
 
       {overdue.length > 0 ? (

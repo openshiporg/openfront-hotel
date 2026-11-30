@@ -23,6 +23,8 @@ const FOLIO_WORKSPACE = String.raw`
     hotelFolioOperations(propertyKey: "the-alder-house", bookingId: $bookingId) {
       targetFolioId targetMissing
       overdueExceptions { id confirmationNumber guestName checkOutDate status balanceDue }
+      missedArrivals { id confirmationNumber guestName checkInDate checkOutDate status balanceDue }
+      openDueMinor
       folios {
         id folioNumber status currencyCode openedAt debitMinor creditMinor balanceMinor settlementBookingId groupBlock { id name }
         booking { id confirmationNumber guestName checkInDate checkOutDate status balanceDueMinor }
@@ -48,6 +50,8 @@ const CLOSE_FOLIO = String.raw`mutation($bookingId:ID!,$key:String!){closeReconc
 const REVERSE_ENTRY = String.raw`mutation($entryId:ID!,$key:String!,$reason:String!,$approvalId:ID){reverseFolioEntry(entryId:$entryId,postingKey:$key,reason:$reason,approvalId:$approvalId){folioId entryId balanceMinor replayed}}`;
 const RESOLVE_OVERDUE = String.raw`mutation($bookingId:ID!,$key:String!,$reason:String!,$approvalId:ID){resolveOverdueCheckedInBooking(bookingId:$bookingId,idempotencyKey:$key,reason:$reason,approvalId:$approvalId){bookingId folioId status folioStatus writtenOffMinor replayed}}`;
 
+const MISSED_NO_SHOW = String.raw`mutation($bookingId:ID!,$key:String!){updateBookingStatus(bookingId:$bookingId,status:"no_show",idempotencyKey:$key){id status}}`;
+const MISSED_CANCEL = String.raw`mutation($bookingId:ID!,$key:String!){cancelBooking(bookingId:$bookingId,refundReason:"Cancelled after the stay dates passed",idempotencyKey:$key){id status}}`;
 const READINESS = String.raw`query HotelReadiness { hotelReadiness }`;
 
 /** The business-date flag from deployment readiness; `null` when it could not be read. */
@@ -129,6 +133,18 @@ export async function reverseFolioEntryAction(entryId: string, reason: string, i
       message: safeActionMessage(error, 'The entry was not reversed. Refresh the folio; it may already have a compensating entry.'),
     };
   }
+}
+
+/** A stay that never arrived and is past departure: mark it no-show (policy fee applies) or cancel it. */
+export async function resolveMissedArrivalAction(bookingId: string, outcome: 'no_show' | 'cancel', idempotencyKey: string) {
+  return toActionResult(async () => {
+    const response = await keystoneClient<any>(outcome === 'no_show' ? MISSED_NO_SHOW : MISSED_CANCEL, {
+      bookingId: boundedId(bookingId, 'Booking ID'),
+      key: `operator:missed-arrival:${outcome}:${boundedText(idempotencyKey, 'Attempt key', 100, true)}`,
+    });
+    const data = requireActionData(response);
+    return data.updateBookingStatus || data.cancelBooking;
+  });
 }
 
 export async function resolveOverdueStayAction(bookingId: string, reason: string, idempotencyKey: string, approvalId?: string) {
