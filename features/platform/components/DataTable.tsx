@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 export function DataTable({ className, minWidth = 'min-w-[720px]', children }: { className?: string; minWidth?: string; children: React.ReactNode }) {
   return (
     <div className={cn('min-w-0', className)}>
+      <p className="px-3 py-1.5 text-xs text-muted-foreground md:hidden">Swipe the table sideways to see every column.</p>
       <Table className={minWidth}>{children}</Table>
     </div>
   );
