@@ -25,6 +25,13 @@ const maintenancePriorityOrder: Record<string, number> = { emergency: 4, high: 3
 
 const ISO_STAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/;
 
+const STAMP_FORMAT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+function stampText(iso: string) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : STAMP_FORMAT.format(date);
+}
+
 /** Request history as staff read it: readable times, no record-keeping lines. */
 function readableNotes(notes?: string | null) {
   if (!notes) return '';
@@ -32,7 +39,7 @@ function readableNotes(notes?: string | null) {
     const text = line.trim();
     if (!text || /^Created from /i.test(text)) return '';
     const stamped = text.match(new RegExp(`^\\[(${ISO_STAMP.source})\\]\\s*(.*)$`));
-    if (stamped) return `${formatDateTime(stamped[1])} · ${stamped[2]}`;
+    if (stamped) return `${stampText(stamped[1])} · ${stamped[2]}`;
     return text.replace(new RegExp(`\\s*(?:at\\s+)?${ISO_STAMP.source}`, 'g'), '').trim();
   }).filter(Boolean).join('\n');
 }
