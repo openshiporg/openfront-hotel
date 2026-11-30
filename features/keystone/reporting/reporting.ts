@@ -257,7 +257,8 @@ export async function getHotelOperationalReport(prisma: any, start: Date, end: D
       aggregate.revenueMinor += channel.revenueMinor; channels.set(channel.source, aggregate);
     }
     for (const type of slice.roomTypes) {
-      const aggregate = roomTypes.get(type.id) || { id: type.id, name: type.name, availableRoomNights: 0, occupiedRoomNights: 0, roomRevenueMinor: 0 };
+      // Closed days keep the name the room type had then; the report shows its current name.
+      const aggregate = roomTypes.get(type.id) || { id: type.id, name: facts.roomTypes.find((current: any) => current.id === type.id)?.name || type.name, availableRoomNights: 0, occupiedRoomNights: 0, roomRevenueMinor: 0 };
       for (const field of ['availableRoomNights', 'occupiedRoomNights', 'roomRevenueMinor']) aggregate[field] += type[field];
       roomTypes.set(type.id, aggregate);
     }

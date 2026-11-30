@@ -15,7 +15,8 @@ export const HotelContactMessage = list({
       delete: denyAll,
     },
   },
-  ui: { hideCreate: true, hideDelete: true, itemView: { defaultFieldMode: 'read' }, listView: { initialColumns: ['receivedAt', 'guestName', 'subject'], initialSort: { field: 'receivedAt', direction: 'DESC' } } },
+  // Staff read and answer these in Guest Messages; the raw list stays out of the menu.
+  ui: { isHidden: true, hideCreate: true, hideDelete: true, itemView: { defaultFieldMode: 'read' }, listView: { initialColumns: ['receivedAt', 'guestName', 'subject'], initialSort: { field: 'receivedAt', direction: 'DESC' } } },
   fields: {
     reference: text({ isIndexed: 'unique', validation: { isRequired: true } }),
     guestName: text({ validation: { isRequired: true } }),

@@ -93,7 +93,8 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 const VIEW_DAYS = 14;
-const LANE_HEIGHT = 34;
+// Stay bars are the way into a stay: 44px tall so they are easy to tap.
+const LANE_HEIGHT = 50;
 const DAY_MS = 86_400_000;
 
 function utcStartOfDay(value: Date | string = new Date()) {

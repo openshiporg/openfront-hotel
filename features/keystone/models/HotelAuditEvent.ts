@@ -24,7 +24,7 @@ export const HotelAuditEvent = list({
     hideCreate: true,
     hideDelete: true,
     listView: {
-      initialColumns: ['occurredAt', 'aggregateType', 'aggregateId', 'action', 'actor'],
+      initialColumns: ['occurredAt', 'aggregateType', 'action', 'actor'],
       initialSort: { field: 'occurredAt', direction: 'DESC' },
     },
     itemView: { defaultFieldMode: 'read' },

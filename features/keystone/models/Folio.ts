@@ -22,6 +22,7 @@ export const Folio = list({
     },
   },
   ui: {
+    labelField: 'folioNumber',
     hideCreate: true,
     hideDelete: true,
     listView: {

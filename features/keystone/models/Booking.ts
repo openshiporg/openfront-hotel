@@ -50,6 +50,7 @@ export const Booking = list({
     },
   },
   ui: {
+    labelField: 'confirmationNumber',
     hideCreate: true,
     hideDelete: true,
     listView: {

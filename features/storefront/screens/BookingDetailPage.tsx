@@ -351,7 +351,7 @@ export default function BookingDetailPage() {
             <div><dt>Length of stay</dt><dd>{booking.numberOfNights} {booking.numberOfNights === 1 ? 'night' : 'nights'}</dd></div>
             <div><dt>Party</dt><dd>{partyLabel}</dd></div>
             <div><dt>Guest</dt><dd>{booking.guestName}</dd></div>
-            <div><dt>Booking contact</dt><dd style={{ overflowWrap: 'anywhere' }}>{booking.guestEmail || 'Held by the property'}{booking.guestPhone && <span style={{ display: 'block', fontWeight: 400 }}>{booking.guestPhone}</span>}</dd></div>
+            <div><dt>Booking contact</dt><dd style={{ overflowWrap: 'anywhere' }}>{booking.guestEmail ? <><span style={{ display: 'inline-block', maxWidth: '100%' }}>{booking.guestEmail.split('@')[0]}</span><span style={{ display: 'inline-block', maxWidth: '100%' }}>@{booking.guestEmail.split('@').slice(1).join('@')}</span></> : 'Held by the property'}{booking.guestPhone && <span style={{ display: 'block', fontWeight: 400 }}>{booking.guestPhone}</span>}</dd></div>
             {booking.roomAssignments?.length ? booking.roomAssignments.map(item => <div key={item.id}><dt>Accommodation</dt><dd>{item.roomType?.name || 'Accommodation'}{item.roomNumber && <span style={{ display: 'block', fontWeight: 400 }}>Room {item.roomNumber}</span>}</dd></div>)
               : <div><dt>Accommodation</dt><dd style={{ fontWeight: 400 }}>Room assignment details are not available. Contact the property for help.</dd></div>}
           </dl>
