@@ -302,8 +302,8 @@ export function FoliosPage() {
         items={[
           { label: 'Open folios', value: openFolios.length, tone: 'info', hint: `${folios.length} loaded`, onSelect: () => setStatusFilter(statusFilter === 'open' ? 'all' : 'open'), active: statusFilter === 'open' },
           openBalanceMinor < 0
-            ? { label: 'Credit owed', value: formatMoney(-openBalanceMinor, 'USD'), tone: 'success', hint: 'Guest credit across open folios' }
-            : { label: 'Open balance', value: formatMoney(openBalanceMinor, 'USD'), tone: openBalanceMinor > 0 ? 'warning' : 'success', hint: 'Across open folios' },
+            ? { label: 'Credit owed', value: formatMoney(-openBalanceMinor, 'USD'), tone: 'success', hint: 'Guest credit across the open folios listed here (50 most recent)' }
+            : { label: 'Open balance', value: formatMoney(openBalanceMinor, 'USD'), tone: openBalanceMinor > 0 ? 'warning' : 'success', hint: 'Across the open folios listed here (50 most recent); Analytics covers all' },
           { label: 'Ledger entries', value: ledgerEntries, hint: 'Immutable postings' },
           { label: 'Overdue stays', value: overdue.length, tone: overdue.length ? 'danger' : 'neutral', hint: overdue.length ? 'Need an explicit resolution' : 'None past departure' },
         ]}
