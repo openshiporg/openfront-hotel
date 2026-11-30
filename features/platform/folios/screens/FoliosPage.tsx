@@ -412,7 +412,7 @@ export function FoliosPage() {
                         {selected.booking ? <span className="font-mono">{selected.booking.confirmationNumber}</span> : null}
                         <CopyId value={selected.folioNumber} label="Folio" />
                         {selected.booking ? <span>{formatDate(selected.booking.checkInDate)} – {formatDate(selected.booking.checkOutDate)}</span> : null}
-                        {selected.booking ? <Link href={`/dashboard/bookings/${selected.booking.id}`} className="inline-flex items-center gap-1 underline-offset-2 hover:text-foreground hover:underline">Reservation<ExternalLink className="size-3" aria-hidden="true" /></Link> : null}
+                        {selected.booking ? <Link href={`/dashboard/bookings/${selected.booking.id}`} className="inline-flex min-h-11 items-center gap-1 underline-offset-2 hover:text-foreground hover:underline md:min-h-0">Reservation<ExternalLink className="size-3" aria-hidden="true" /></Link> : null}
                         {selected.status === 'open' && selected.balanceMinor > 0 ? <Link href={`/dashboard/platform/receivables?folioId=${encodeURIComponent(selected.id)}${selected.groupBlock && selected.settlementBookingId ? `&bookingId=${encodeURIComponent(selected.settlementBookingId)}` : ''}`} className="inline-flex items-center gap-1 underline-offset-2 hover:text-foreground hover:underline">Bill to company account<ExternalLink className="size-3" aria-hidden="true" /></Link> : null}
                       </div>
                     </div>
