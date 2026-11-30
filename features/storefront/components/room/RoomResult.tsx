@@ -15,6 +15,8 @@ interface RoomResultProps {
   room: RoomType;
   query: string;
   quote?: StayQuote;
+  /** Why the rate cannot be sold for these dates, from the same rules checkout applies. */
+  refusal?: string;
   dated: boolean;
   pricing: boolean;
   availableCount?: number;
@@ -24,7 +26,7 @@ interface RoomResultProps {
 }
 
 /** One room type in search results, with the live full-stay quote when dates are chosen. */
-export function RoomResult({ room, query, quote, dated, pricing, availableCount, compared, compareDisabled, onCompare }: RoomResultProps) {
+export function RoomResult({ room, query, quote, refusal, dated, pricing, availableCount, compared, compareDisabled, onCompare }: RoomResultProps) {
   const params = new URLSearchParams(query);
   if (quote) params.set('ratePlanId', quote.ratePlanId || room.ratePlans?.find(plan => plan.name === quote.ratePlanName)?.id || '');
   const href = `/rooms/${room.id}${params.size ? `?${params}` : ''}`;
@@ -42,8 +44,8 @@ export function RoomResult({ room, query, quote, dated, pricing, availableCount,
         <h3 className="sf-h3"><Link href={href}>{room.name}</Link></h3>
         <p className="sf-muted sf-small">{roomCopy(room)}</p>
         <RoomFacts room={room} />
-        {dated && typeof availableCount === 'number' && <p className="sf-avail" data-tone={availableCount > 0 && hasPublicRate ? 'open' : 'closed'}>
-          {availableCount > 0 && hasPublicRate ? 'Available for your dates' : availableCount > 0 ? 'Reserve by contacting the property' : 'Unavailable for these dates'}
+        {dated && typeof availableCount === 'number' && <p className="sf-avail" data-tone={availableCount > 0 && hasPublicRate && !refusal ? 'open' : 'closed'}>
+          {refusal ? `Not bookable online for these dates: ${refusal.replace(/\.$/, '')}.` : availableCount > 0 && hasPublicRate ? 'Available for your dates' : availableCount > 0 ? 'Reserve by contacting the property' : 'Unavailable for these dates'}
         </p>}
         {amenities.length > 0 && <div className="sf-result__amenities">{amenities.map(item => <span key={item}><AmenityIcon amenity={item} />{amenityLabel(item)}</span>)}{room.amenities.length > amenities.length && <span>+{room.amenities.length - amenities.length} more</span>}</div>}
       </div>

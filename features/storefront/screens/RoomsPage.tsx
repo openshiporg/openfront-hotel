@@ -26,12 +26,12 @@ function RoomsContent() {
   const params = useSearchParams(); const router = useRouter(); const query = params?.toString() || '';
   const from = params?.get('checkIn') || ''; const to = params?.get('checkOut') || ''; const adults = params?.get('adults') || '2'; const children = params?.get('children') || '0';
   const queryError = roomSearchValidationMessage(from, to, adults, children); const dated = Boolean(from && to && !queryError); const nights = stayNights(from, to);
-  const [rooms, setRooms] = useState<AvailableRoom[]>([]); const [quotes, setQuotes] = useState<Record<string, StayQuote>>({}); const [loading, setLoading] = useState(true); const [pricing, setPricing] = useState(false); const [error, setError] = useState(''); const [retry, setRetry] = useState(0);
+  const [rooms, setRooms] = useState<AvailableRoom[]>([]); const [quotes, setQuotes] = useState<Record<string, StayQuote>>({}); const [refusals, setRefusals] = useState<Record<string, string>>({}); const [loading, setLoading] = useState(true); const [pricing, setPricing] = useState(false); const [error, setError] = useState(''); const [retry, setRetry] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const amenityQuery = params?.get('amenities') || ''; const amenities = useMemo(() => amenityQuery.split(',').filter(Boolean), [amenityQuery]); const sort = params?.get('sortBy') || 'price_asc'; const price = params?.get('priceRange') || ''; const comparison = (params?.get('compare') || '').split(',').filter(Boolean).slice(0, 3);
   const update = (values: Record<string, string | null>) => { const next = new URLSearchParams(query); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); router.push(`/rooms?${next}#results`, { scroll: false }); };
   useEffect(() => {
-    let active = true; setLoading(true); setError(''); setQuotes({}); setPricing(false); setRooms([]);
+    let active = true; setLoading(true); setError(''); setQuotes({}); setRefusals({}); setPricing(false); setRooms([]);
     async function fetchRooms() {
       if (queryError) { setLoading(false); return; } try {
         const catalog = (await graphqlClient.request<{ roomTypes: RoomType[] }>(GET_ROOM_TYPES)).roomTypes || [];
@@ -40,7 +40,7 @@ function RoomsContent() {
         if (!active) return; setRooms(rows); setLoading(false);
         if (dated) {
           setPricing(true); const queue = rows.filter(room => (room.availableCount || 0) > 0 && room.maxOccupancy >= Number(adults) + Number(children)); let cursor = 0;
-          await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => { while (active && cursor < queue.length) { const room = queue[cursor++]; const plan = selectInitialPublicRatePlan(room.ratePlans?.filter(plan => !plan.isPromotional && plan.minimumStay <= nights), null); if (!plan || plan.minimumStay > nights) continue; try { const data = await graphqlClient.request<{ storefrontQuote: StayQuote }>(GET_STOREFRONT_QUOTE, { roomTypeId: room.id, ratePlanId: plan.id, checkInDate: `${from}T00:00:00Z`, checkOutDate: `${to}T00:00:00Z`, numberOfAdults: Number(adults), numberOfChildren: Number(children) }); if (active) setQuotes(previous => ({ ...previous, [room.id]: data.storefrontQuote })); } catch { /* A missing quote is not a zero price or proof of sold-out inventory. */ } } }));
+          await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => { while (active && cursor < queue.length) { const room = queue[cursor++]; const plan = selectInitialPublicRatePlan(room.ratePlans?.filter(plan => !plan.isPromotional && plan.minimumStay <= nights), null); if (!plan || plan.minimumStay > nights) continue; try { const data = await graphqlClient.request<{ storefrontQuote: StayQuote }>(GET_STOREFRONT_QUOTE, { roomTypeId: room.id, ratePlanId: plan.id, checkInDate: `${from}T00:00:00Z`, checkOutDate: `${to}T00:00:00Z`, numberOfAdults: Number(adults), numberOfChildren: Number(children) }); if (active) setQuotes(previous => ({ ...previous, [room.id]: data.storefrontQuote })); } catch (error: any) { /* A missing quote is not a zero price or proof of sold-out inventory; a booking rule (like how far ahead the rate sells) is a real refusal. */ const rule = error?.response?.errors?.find((item: any) => item?.extensions?.code === 'HOTEL_BOOKING_RULE'); if (active && rule?.message) setRefusals(previous => ({ ...previous, [room.id]: String(rule.message) })); } } }));
           if (active) setPricing(false);
         }
       } catch { if (active) { setError('We could not load the room collection. Your search choices are still here.'); setLoading(false); setPricing(false); } }
@@ -111,7 +111,7 @@ function RoomsContent() {
             <h2 className="sf-h3">No rooms match this stay.</h2>
             <p className="sf-muted">Try other dates, fewer guests in one room, or clear your filters. For multiple rooms, contact the property.</p>
             <div className="sf-row">{filterCount > 0 && <button type="button" className="sf-btn sf-btn--ghost" onClick={clearFilters}>Clear filters</button>}<Link className="sf-link" href="/contact">Ask the property</Link></div>
-          </div> : shown.map(room => <RoomResult key={room.id} room={room} query={query} dated={dated} availableCount={dated ? room.availableCount : undefined} quote={quotes[room.id]} pricing={dated && pricing && !quotes[room.id]}
+          </div> : shown.map(room => <RoomResult key={room.id} room={room} query={query} dated={dated} availableCount={dated ? room.availableCount : undefined} quote={quotes[room.id]} refusal={refusals[room.id]} pricing={dated && pricing && !quotes[room.id] && !refusals[room.id]}
             compared={comparison.includes(room.id)} compareDisabled={!comparison.includes(room.id) && comparison.length >= 3}
             onCompare={() => update({ compare: (comparison.includes(room.id) ? comparison.filter(id => id !== room.id) : [...comparison, room.id]).join(',') })} />)}
           {selected.length > 0 && <section id="compare" className="sf-section--tight" aria-labelledby="compare-title">
