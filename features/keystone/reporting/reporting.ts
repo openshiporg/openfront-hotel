@@ -230,7 +230,7 @@ export async function getHotelOperationalReport(prisma: any, start: Date, end: D
   const [facts, audits, openFolios] = await Promise.all([
     loadHotelReportingFacts(prisma, start, end),
     prisma.hotelAuditEvent.findMany({ where: { aggregateType: 'night_audit', action: 'completed', aggregateId: { gte: hotelReportingDayKey(start), lt: hotelReportingDayKey(end) } }, select: { afterSnapshot: true }, take: 20_001, orderBy: { occurredAt: 'asc' } }),
-    prisma.folio.findMany({ where: { status: 'open' }, take: 2_001, include: { entries: { select: { direction: true, amountMinor: true, currencyCode: true } } } }),
+    prisma.folio.findMany({ where: { status: 'open' }, take: 2_001, include: { booking: { select: { status: true, balanceDueMinor: true } }, entries: { select: { direction: true, amountMinor: true, currencyCode: true } } } }),
   ]);
   if (audits.length > 20_000 || openFolios.length > 2_000) throw new Error('Reporting history exceeds the supported dataset; an archival reporting workflow is required.');
   const snapshots = new Map<string, any>();
@@ -263,10 +263,16 @@ export async function getHotelOperationalReport(prisma: any, start: Date, end: D
       roomTypes.set(type.id, aggregate);
     }
   }
-  const openFolioBalanceMinor = openFolios.reduce((total: number, folio: any) => total + folio.entries.reduce((balance: number, entry: any) => {
-    if (entry.currencyCode !== (facts.settings.currencyCode || 'USD')) throw new Error('Open folios contain mixed currencies.');
-    return balance + (entry.direction === 'debit' ? entry.amountMinor : -entry.amountMinor);
-  }, 0), 0);
+  // Same figure as the Folios page: a live single stay counts what is still due on it. A prepaid stay is not
+  // money owed back while the night audit has not posted its nights yet.
+  const openFolioBalanceMinor = openFolios.reduce((total: number, folio: any) => {
+    const posted = folio.entries.reduce((balance: number, entry: any) => {
+      if (entry.currencyCode !== (facts.settings.currencyCode || 'USD')) throw new Error('Open folios contain mixed currencies.');
+      return balance + (entry.direction === 'debit' ? entry.amountMinor : -entry.amountMinor);
+    }, 0);
+    const liveStay = folio.booking && !folio.groupBlockId && ['pending', 'confirmed', 'checked_in'].includes(folio.booking.status);
+    return total + (liveStay ? Number(folio.booking.balanceDueMinor || 0) : posted);
+  }, 0);
   const businessDate = new Date(facts.clock.currentBusinessDate);
   const demandStart = new Date(Math.max(start.getTime(), businessDate.getTime()));
   const demandEnd = new Date(Math.max(demandStart.getTime(), Math.min(end.getTime(), businessDate.getTime() + 90 * DAY_MS)));
