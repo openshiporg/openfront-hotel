@@ -499,7 +499,7 @@ export function ReservationCalendar({
           />
         ) : (
           <div data-qa-layout="reservation-calendar-scroll" className="max-w-full overflow-x-auto">
-            <div className={cn('min-w-[760px] select-none sm:min-w-[980px]', draggingId && 'cursor-grabbing')}>
+            <div className={cn('min-w-[1100px] select-none', draggingId && 'cursor-grabbing')}>
               <div className="sticky top-0 z-20 grid grid-cols-[7rem_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)] border-b bg-card">
                 <div className="sticky left-0 z-10 flex items-end border-r bg-card px-3 pb-2 pt-3 text-xs sm:px-4 font-medium uppercase tracking-[0.06em] text-muted-foreground">Room</div>
                 <div ref={gridRef} className="grid grid-cols-14">
@@ -583,7 +583,7 @@ export function ReservationCalendar({
                             </> : null}
                             <div className={cn('flex h-full min-w-0 flex-1 items-center gap-1 pl-1.5 pr-2', DATE_AMENDABLE_STATUSES.has(reservation.status) ? 'cursor-grab' : 'cursor-pointer')} onMouseDown={(event) => handleStartDrag(event, reservation, 'move')}>
                               {DATE_AMENDABLE_STATUSES.has(reservation.status) ? <GripVertical className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-50" aria-hidden="true" /> : null}
-                              <span className="truncate font-medium">{reservation.guestName}</span>
+                              <span className={cn('truncate font-medium', span < 2 && 'text-xs')}>{span < 2 ? reservation.guestName.split(' ')[0] : reservation.guestName}</span>
                               {hasConflict ? <AlertTriangle className="size-3 shrink-0 text-amber-600" aria-label="Potential conflict" /> : null}
                               {span >= 2 ? <span className="ml-auto shrink-0 pl-1 text-xs tabular-nums opacity-70">{pluralize(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'nt', 'nts')}</span> : null}
                             </div>
