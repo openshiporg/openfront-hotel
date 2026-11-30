@@ -86,7 +86,7 @@ export function Segmented<T extends string>({
           key={option.value}
           value={option.value}
           className={cn(
-            'h-11 shrink-0 whitespace-nowrap rounded-[3px] px-2.5 text-xs md:h-7 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'h-11 min-w-11 shrink-0 whitespace-nowrap rounded-[3px] px-2.5 text-xs md:h-7 md:min-w-0 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             'data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-xs data-[state=checked]:ring-1 data-[state=checked]:ring-border',
           )}
         >
