@@ -97,7 +97,7 @@ export function CheckboxField({
   const generated = React.useId();
   const inputId = id || generated;
   return (
-    <label htmlFor={inputId} className={cn('flex cursor-pointer items-start gap-2.5 text-sm', disabled && 'cursor-not-allowed opacity-60', className)}>
+    <label htmlFor={inputId} className={cn('flex min-h-11 cursor-pointer items-start gap-2.5 py-0.5 text-sm md:min-h-0 md:py-0', disabled && 'cursor-not-allowed opacity-60', className)}>
       <input
         id={inputId}
         type="checkbox"
