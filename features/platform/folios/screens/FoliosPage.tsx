@@ -257,9 +257,11 @@ export function FoliosPage() {
     setAction({ amount: '', description: '', method: 'cash', direction: 'debit', approvalId: '' });
   };
   const selectedTotals = selected || null;
+  // A prepaid stay reads as a credit until the night audit posts its room nights; count what is really due.
+  const stayDueMinor = (folio: (typeof folios)[number]) => (folio.booking && !folio.groupBlock && ['pending', 'confirmed', 'checked_in'].includes(folio.booking.status) && typeof folio.booking.balanceDueMinor === 'number' ? folio.booking.balanceDueMinor : folio.balanceMinor);
   const openBalanceMinor = folios
     .filter((folio) => folio.status === 'open')
-    .reduce((sum, folio) => sum + folio.balanceMinor, 0);
+    .reduce((sum, folio) => sum + stayDueMinor(folio), 0);
 
   const settlementBookingId = selected?.settlementBookingId || selected?.booking?.id;
   const openFolios = folios.filter((folio) => folio.status === 'open');
@@ -381,7 +383,7 @@ export function FoliosPage() {
                       >
                         <span className="flex items-center justify-between gap-3">
                           <span className="truncate text-sm font-medium">{folio.booking?.guestName || folio.groupBlock?.name || folio.folioNumber}</span>
-                          <span className={cn('shrink-0 text-sm font-medium tabular-nums', folio.balanceMinor > 0 && 'text-amber-700 dark:text-amber-400', folio.balanceMinor < 0 && 'text-emerald-700 dark:text-emerald-400')}>{folio.balanceMinor < 0 ? `${formatMoney(-folio.balanceMinor, folio.currencyCode)} credit` : formatMoney(folio.balanceMinor, folio.currencyCode)}</span>
+                          <span className={cn('shrink-0 text-sm font-medium tabular-nums', stayDueMinor(folio) > 0 && 'text-amber-700 dark:text-amber-400', stayDueMinor(folio) < 0 && 'text-emerald-700 dark:text-emerald-400')}>{stayDueMinor(folio) < 0 ? `${formatMoney(-stayDueMinor(folio), folio.currencyCode)} credit` : stayDueMinor(folio) === 0 && folio.balanceMinor < 0 ? 'Paid' : formatMoney(stayDueMinor(folio), folio.currencyCode)}</span>
                         </span>
                         <span className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span className="truncate font-mono">{folio.booking?.confirmationNumber || folio.folioNumber}</span>
