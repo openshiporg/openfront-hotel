@@ -27,7 +27,7 @@ import { guestBookedStayTerms } from '../lib/storefrontBooking';
 import { encryptChannelCredentials } from '../lib/channelCredentials';
 
 export type HotelOnboardingTemplate = 'full' | 'minimal' | 'custom';
-const SEED_VERSION = 'hotel-seed-v4';
+const SEED_VERSION = 'hotel-seed-v5';
 
 type SeedResult = 'created' | 'updated' | 'skipped';
 
@@ -36,15 +36,15 @@ const MINIMAL_KEYS: Record<string, Set<string>> = {
   rooms: new Set(['101', '102', '103', '201', '203']),
   ratePlans: new Set(['Classic Flexible', 'Deluxe Flexible']),
   seasonalRates: new Set(['Spring City Weekend']),
-  guests: new Set(['ava.carter@example.com']),
-  bookings: new Set(['ava-deluxe-weekend']),
-  bookingPayments: new Set(['ava-deposit']),
+  guests: new Set([]),
+  bookings: new Set([]),
+  bookingPayments: new Set([]),
   housekeepingTasks: new Set(['hk-room-103']),
   maintenanceRequests: new Set(['maint-203-hvac']),
   channels: new Set(['booking-com']),
-  channelReservations: new Set(['bookingcom-ava']),
-  channelSyncEvents: new Set(['bookingcom-sync-ok']),
-  loyaltyTransactions: new Set(['ava-gold-bonus']),
+  channelReservations: new Set([]),
+  channelSyncEvents: new Set([]),
+  loyaltyTransactions: new Set([]),
   inventory: new Set(['classic-2026-03-18', 'deluxe-2026-03-18']),
   dailyMetrics: new Set(),
 };

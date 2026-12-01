@@ -2,7 +2,7 @@
   "hotelSettings": {
     "propertyName": "The Alder House",
     "tagline": "Independent city hotel · direct reservations",
-    "contactEmail": "stay@thealderhouse.example",
+    "contactEmail": "hello@openship.org",
     "contactPhone": "+1 (212) 555-0148",
     "addressLine1": "18 Alder Street",
     "addressLine2": "New York, NY 10013",
@@ -36,7 +36,15 @@
       "baseRate": 159,
       "maxOccupancy": 2,
       "bedConfiguration": "queen",
-      "amenities": ["wifi", "tv", "desk", "shower", "ac", "hair_dryer", "coffee_maker"],
+      "amenities": [
+        "wifi",
+        "tv",
+        "desk",
+        "shower",
+        "ac",
+        "hair_dryer",
+        "coffee_maker"
+      ],
       "squareFeet": 280,
       "roomImages": [
         {
@@ -57,7 +65,18 @@
       "baseRate": 229,
       "maxOccupancy": 2,
       "bedConfiguration": "king",
-      "amenities": ["wifi", "tv", "desk", "shower", "ac", "hair_dryer", "coffee_maker", "city_view", "safe", "minibar"],
+      "amenities": [
+        "wifi",
+        "tv",
+        "desk",
+        "shower",
+        "ac",
+        "hair_dryer",
+        "coffee_maker",
+        "city_view",
+        "safe",
+        "minibar"
+      ],
       "squareFeet": 360,
       "roomImages": [
         {
@@ -78,7 +97,18 @@
       "baseRate": 319,
       "maxOccupancy": 4,
       "bedConfiguration": "king_sofa",
-      "amenities": ["wifi", "tv", "desk", "bathtub", "ac", "hair_dryer", "coffee_maker", "city_view", "safe", "room_service"],
+      "amenities": [
+        "wifi",
+        "tv",
+        "desk",
+        "bathtub",
+        "ac",
+        "hair_dryer",
+        "coffee_maker",
+        "city_view",
+        "safe",
+        "room_service"
+      ],
       "squareFeet": 520,
       "roomImages": [
         {
@@ -92,14 +122,62 @@
     }
   ],
   "rooms": [
-    { "roomNumber": "101", "roomType": "Classic Queen", "floor": 1, "status": "vacant", "notes": "Quiet courtyard side." },
-    { "roomNumber": "102", "roomType": "Classic Queen", "floor": 1, "status": "occupied", "notes": "Near housekeeping closet." },
-    { "roomNumber": "103", "roomType": "Classic Queen", "floor": 1, "status": "cleaning", "notes": "Turnover in progress." },
-    { "roomNumber": "201", "roomType": "Deluxe King", "floor": 2, "status": "vacant", "notes": "Preferred high-floor upgrade room." },
-    { "roomNumber": "202", "roomType": "Deluxe King", "floor": 2, "status": "vacant", "notes": "Popular direct booking room." },
-    { "roomNumber": "203", "roomType": "Deluxe King", "floor": 2, "status": "maintenance", "notes": "AC inspection scheduled." },
-    { "roomNumber": "301", "roomType": "Family Suite", "floor": 3, "status": "vacant", "notes": "Extended stay family suite." },
-    { "roomNumber": "302", "roomType": "Family Suite", "floor": 3, "status": "vacant", "notes": "Ready for weekend arrivals." }
+    {
+      "roomNumber": "101",
+      "roomType": "Classic Queen",
+      "floor": 1,
+      "status": "vacant",
+      "notes": "Quiet courtyard side."
+    },
+    {
+      "roomNumber": "102",
+      "roomType": "Classic Queen",
+      "floor": 1,
+      "status": "occupied",
+      "notes": "Near housekeeping closet."
+    },
+    {
+      "roomNumber": "103",
+      "roomType": "Classic Queen",
+      "floor": 1,
+      "status": "cleaning",
+      "notes": "Turnover in progress."
+    },
+    {
+      "roomNumber": "201",
+      "roomType": "Deluxe King",
+      "floor": 2,
+      "status": "vacant",
+      "notes": "Preferred high-floor upgrade room."
+    },
+    {
+      "roomNumber": "202",
+      "roomType": "Deluxe King",
+      "floor": 2,
+      "status": "vacant",
+      "notes": "Popular direct booking room."
+    },
+    {
+      "roomNumber": "203",
+      "roomType": "Deluxe King",
+      "floor": 2,
+      "status": "maintenance",
+      "notes": "AC inspection scheduled."
+    },
+    {
+      "roomNumber": "301",
+      "roomType": "Family Suite",
+      "floor": 3,
+      "status": "vacant",
+      "notes": "Extended stay family suite."
+    },
+    {
+      "roomNumber": "302",
+      "roomType": "Family Suite",
+      "floor": 3,
+      "status": "vacant",
+      "notes": "Ready for weekend arrivals."
+    }
   ],
   "ratePlans": [
     {
@@ -189,198 +267,9 @@
       "isActive": true
     }
   ],
-  "guests": [
-    {
-      "firstName": "Ava",
-      "lastName": "Carter",
-      "email": "ava.carter@example.com",
-      "phone": "+1-312-555-0142",
-      "preferences": {
-        "pillowType": "firm",
-        "floorPreference": "high",
-        "smokingPreference": "non-smoking",
-        "bedType": "king",
-        "earlyCheckIn": false,
-        "lateCheckOut": true,
-        "specialDiet": "vegetarian",
-        "accessibility": []
-      },
-      "loyaltyNumber": "OFH-1001",
-      "loyaltyTier": "gold",
-      "communicationPreferences": {
-        "emailMarketing": false,
-        "smsNotifications": true,
-        "phoneNotifications": false,
-        "preferredLanguage": "en",
-        "newsletterSubscribed": false
-      },
-      "company": "Northline Design",
-      "specialNotes": "Prefers quiet floors and late checkout when available.",
-      "isVip": true,
-      "totalStays": "4",
-      "totalSpent": "1840.00"
-    },
-    {
-      "firstName": "Liam",
-      "lastName": "Brooks",
-      "email": "liam.brooks@example.com",
-      "phone": "+1-773-555-0188",
-      "preferences": {
-        "pillowType": "standard",
-        "floorPreference": "low",
-        "smokingPreference": "non-smoking",
-        "bedType": "queen",
-        "earlyCheckIn": true,
-        "lateCheckOut": false,
-        "specialDiet": "",
-        "accessibility": []
-      },
-      "loyaltyNumber": "OFH-1002",
-      "loyaltyTier": "silver",
-      "communicationPreferences": {
-        "emailMarketing": false,
-        "smsNotifications": true,
-        "phoneNotifications": false,
-        "preferredLanguage": "en",
-        "newsletterSubscribed": false
-      },
-      "company": "Lakefront Legal",
-      "specialNotes": "Often books one-night business stays.",
-      "isVip": false,
-      "totalStays": "2",
-      "totalSpent": "620.00"
-    },
-    {
-      "firstName": "Sofia",
-      "lastName": "Martinez",
-      "email": "sofia.martinez@example.com",
-      "phone": "+1-847-555-0196",
-      "preferences": {
-        "pillowType": "soft",
-        "floorPreference": "any",
-        "smokingPreference": "non-smoking",
-        "bedType": "suite",
-        "earlyCheckIn": false,
-        "lateCheckOut": false,
-        "specialDiet": "gluten-free",
-        "accessibility": []
-      },
-      "loyaltyNumber": "OFH-1003",
-      "loyaltyTier": "bronze",
-      "communicationPreferences": {
-        "emailMarketing": false,
-        "smsNotifications": false,
-        "phoneNotifications": false,
-        "preferredLanguage": "es",
-        "newsletterSubscribed": false
-      },
-      "company": "",
-      "specialNotes": "Travels with children during school breaks.",
-      "isVip": false,
-      "totalStays": "1",
-      "totalSpent": "410.00"
-    }
-  ],
-  "bookings": [
-    {
-      "key": "ava-deluxe-weekend",
-      "ratePlan": "Deluxe Flexible",
-      "label": "Ava Carter · Deluxe King · Mar 18–20",
-      "guestEmail": "ava.carter@example.com",
-      "guestName": "Ava Carter",
-      "roomType": "Deluxe King",
-      "roomNumber": "201",
-      "checkInDate": "2026-03-18T15:00:00.000Z",
-      "checkOutDate": "2026-03-20T11:00:00.000Z",
-      "numberOfGuests": 2,
-      "numberOfAdults": 2,
-      "numberOfChildren": 0,
-      "roomRate": 458,
-      "taxAmount": 54,
-      "feesAmount": 18,
-      "totalAmount": 530,
-      "depositAmount": 150,
-      "balanceDue": 380,
-      "status": "confirmed",
-      "paymentStatus": "partial",
-      "source": "website",
-      "specialRequests": "High floor and late arrival after 9pm."
-    },
-    {
-      "key": "liam-classic-business",
-      "ratePlan": "Classic Flexible",
-      "label": "Liam Brooks · Classic Queen · Mar 12–13",
-      "guestEmail": "liam.brooks@example.com",
-      "guestName": "Liam Brooks",
-      "roomType": "Classic Queen",
-      "roomNumber": "102",
-      "checkInDate": "2026-03-12T15:00:00.000Z",
-      "checkOutDate": "2026-03-13T11:00:00.000Z",
-      "numberOfGuests": 1,
-      "numberOfAdults": 1,
-      "numberOfChildren": 0,
-      "roomRate": 159,
-      "taxAmount": 19,
-      "feesAmount": 12,
-      "totalAmount": 190,
-      "depositAmount": 0,
-      "balanceDue": 190,
-      "status": "checked_in",
-      "paymentStatus": "unpaid",
-      "source": "corporate",
-      "specialRequests": "Quiet room near elevator access."
-    },
-    {
-      "key": "sofia-family-break",
-      "ratePlan": "Family Escape",
-      "label": "Sofia Martinez · Family Suite · Apr 3–6",
-      "guestEmail": "sofia.martinez@example.com",
-      "guestName": "Sofia Martinez",
-      "roomType": "Family Suite",
-      "roomNumber": "301",
-      "checkInDate": "2026-04-03T15:00:00.000Z",
-      "checkOutDate": "2026-04-06T11:00:00.000Z",
-      "numberOfGuests": 4,
-      "numberOfAdults": 2,
-      "numberOfChildren": 2,
-      "roomRate": 1017,
-      "taxAmount": 122,
-      "feesAmount": 36,
-      "totalAmount": 1175,
-      "depositAmount": 0,
-      "balanceDue": 1175,
-      "status": "pending",
-      "paymentStatus": "unpaid",
-      "source": "website",
-      "specialRequests": "Connecting crib and gluten-free breakfast options."
-    }
-  ],
-  "bookingPayments": [
-    {
-      "key": "ava-deposit",
-      "label": "Ava Carter deposit",
-      "bookingKey": "ava-deluxe-weekend",
-      "providerCode": "pp_manual_manual",
-      "amount": 150,
-      "currency": "USD",
-      "paymentType": "deposit",
-      "paymentMethod": "credit_card",
-      "status": "completed",
-      "description": "Seed payment: Ava Carter deposit for Deluxe King weekend stay."
-    },
-    {
-      "key": "liam-checkin-balance",
-      "label": "Liam Brooks balance payment",
-      "bookingKey": "liam-classic-business",
-      "providerCode": "pp_manual_manual",
-      "amount": 190,
-      "currency": "USD",
-      "paymentType": "balance",
-      "paymentMethod": "cash",
-      "status": "pending",
-      "description": "Seed payment: Liam Brooks balance due at front desk check-in."
-    }
-  ],
+  "guests": [],
+  "bookings": [],
+  "bookingPayments": [],
   "housekeepingTasks": [
     {
       "key": "hk-room-103",
@@ -389,7 +278,7 @@
       "taskType": "checkout_clean",
       "status": "in_progress",
       "priority": 1,
-      "notes": "Seed housekeeping: Room 103 checkout clean after early departure."
+      "notes": "Room 103 checkout clean after early departure."
     },
     {
       "key": "hk-room-203-follow-up",
@@ -398,7 +287,7 @@
       "taskType": "inspection",
       "status": "inspection_needed",
       "priority": 2,
-      "notes": "Seed housekeeping: Room 203 inspection after HVAC maintenance ticket."
+      "notes": "Room 203 inspection after HVAC maintenance ticket."
     }
   ],
   "maintenanceRequests": [
@@ -411,7 +300,7 @@
       "category": "hvac",
       "priority": "high",
       "status": "assigned",
-      "notes": "Seed maintenance: assign before releasing Room 203 back to inventory."
+      "notes": "Assign before releasing Room 203 back to inventory."
     },
     {
       "key": "maint-102-lamp",
@@ -422,7 +311,7 @@
       "category": "electrical",
       "priority": "medium",
       "status": "reported",
-      "notes": "Seed maintenance: low complexity in occupied room, coordinate with guest."
+      "notes": "Low complexity in occupied room, coordinate with guest."
     }
   ],
   "channels": [
@@ -454,7 +343,7 @@
       "syncInventory": false,
       "syncRates": false,
       "syncStatus": "paused",
-      "syncErrors": ["Demo warning: rate plan mapping requires review"],
+      "syncErrors": [],
       "mappingRules": {
         "Family Suite": "FAM-SUITE",
         "Deluxe King": "KING-DELUXE"
@@ -465,92 +354,9 @@
       }
     }
   ],
-  "channelReservations": [
-    {
-      "key": "bookingcom-ava",
-      "label": "Booking.com · Ava Carter",
-      "channel": "Booking.com",
-      "bookingKey": "ava-deluxe-weekend",
-      "roomType": "Deluxe King",
-      "externalId": "BDC-AVA-0318",
-      "guestName": "Ava Carter",
-      "guestEmail": "ava.carter@example.com",
-      "checkInDate": "2026-03-18T15:00:00.000Z",
-      "checkOutDate": "2026-03-20T11:00:00.000Z",
-      "totalAmount": 53000,
-      "commission": 7950,
-      "channelStatus": "confirmed"
-    },
-    {
-      "key": "expedia-family",
-      "label": "Expedia · Sofia Martinez",
-      "channel": "Expedia",
-      "bookingKey": "sofia-family-break",
-      "roomType": "Family Suite",
-      "externalId": "EXP-SOFIA-0403",
-      "guestName": "Sofia Martinez",
-      "guestEmail": "sofia.martinez@example.com",
-      "checkInDate": "2026-04-03T15:00:00.000Z",
-      "checkOutDate": "2026-04-06T11:00:00.000Z",
-      "totalAmount": 117500,
-      "commission": 21150,
-      "channelStatus": "pending_mapping_review"
-    }
-  ],
-  "channelSyncEvents": [
-    {
-      "key": "bookingcom-sync-ok",
-      "label": "Booking.com inventory push",
-      "channel": "Booking.com",
-      "channelName": "Booking.com",
-      "action": "inventory_push",
-      "status": "success",
-      "message": "Seed sync: pushed Deluxe King and Classic Queen availability to Booking.com.",
-      "errorMessage": "",
-      "attempts": 1,
-      "occurredAt": "2026-03-10T08:15:00.000Z",
-      "payload": {
-        "roomTypes": ["Deluxe King", "Classic Queen"],
-        "nights": 14
-      }
-    },
-    {
-      "key": "expedia-sync-warning",
-      "label": "Expedia reservation pull",
-      "channel": "Expedia",
-      "channelName": "Expedia",
-      "action": "reservation_pull",
-      "status": "failed",
-      "message": "Seed sync: Expedia reservation pull needs rate-plan mapping review.",
-      "errorMessage": "Demo warning: Family Suite external rate plan not mapped.",
-      "attempts": 2,
-      "occurredAt": "2026-03-10T08:20:00.000Z",
-      "payload": {
-        "externalReservationId": "EXP-SOFIA-0403",
-        "issue": "rate_plan_mapping"
-      }
-    }
-  ],
-  "loyaltyTransactions": [
-    {
-      "key": "ava-gold-bonus",
-      "label": "Ava Carter bonus points",
-      "guestEmail": "ava.carter@example.com",
-      "bookingKey": "ava-deluxe-weekend",
-      "points": 500,
-      "type": "bonus",
-      "description": "Seed loyalty: Gold tier direct-booking bonus for Ava Carter."
-    },
-    {
-      "key": "liam-stay-credit",
-      "label": "Liam Brooks stay credit",
-      "guestEmail": "liam.brooks@example.com",
-      "bookingKey": "liam-classic-business",
-      "points": 190,
-      "type": "earned",
-      "description": "Seed loyalty: points earned from Liam Brooks business stay."
-    }
-  ],
+  "channelReservations": [],
+  "channelSyncEvents": [],
+  "loyaltyTransactions": [],
   "inventory": [
     {
       "key": "classic-2026-03-18",
