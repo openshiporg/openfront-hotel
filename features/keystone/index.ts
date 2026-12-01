@@ -102,13 +102,13 @@ const { withAuth } = createAuth({
   },
   passwordResetLink: {
     async sendToken(args) {
-      const settings = await args.context.prisma.hotelSettings.findUnique({ where: { id: 1 }, select: { contactEmail: true } });
+      const settings = await args.context.prisma.hotelSettings.findUnique({ where: { id: 1 }, select: { contactEmail: true, propertyName: true } });
       if (!settings?.contactEmail || !capabilities.mailInfrastructureConfigured) {
         throw new Error('Password reset email is currently unconfigured.');
       }
       // Guest accounts (no staff role) reset on the storefront; staff use the dashboard.
       const user = await args.context.prisma.user.findUnique({ where: { id: String(args.itemId) }, select: { roleId: true } });
-      await sendPasswordResetEmail(args.token, args.identity, undefined, user?.roleId ? 'staff' : 'guest');
+      await sendPasswordResetEmail(args.token, args.identity, undefined, user?.roleId ? 'staff' : 'guest', settings);
     },
   },
   sessionData: `

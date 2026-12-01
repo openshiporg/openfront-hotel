@@ -39,8 +39,12 @@ function getTransport() {
   });
 }
 
-function passwordResetEmail({ url }: { url: string }): string {
+type EmailProperty = { propertyName?: string | null; contactEmail?: string | null };
+
+function passwordResetEmail({ url, property }: { url: string; property?: EmailProperty | null }): string {
   return emailLayout({
+    storeName: property?.propertyName || undefined,
+    supportEmail: property?.contactEmail || undefined,
     preheader: "Use this link to choose a new password.",
     title: "Reset your password",
     body: `${emailParagraph("We received a request to reset the password for your account. Use the button below to choose a new one.")}
@@ -59,7 +63,7 @@ export async function sendBookingConfirmationEmail(context: any, bookingId: stri
       roomAssignments: { select: { roomType: { select: { name: true } } } } },
   });
   if (!booking?.guestEmail) return null;
-  const settings = await context.prisma.hotelSettings.findFirst({ select: { propertyName: true, checkInTime: true, checkOutTime: true } });
+  const settings = await context.prisma.hotelSettings.findFirst({ select: { propertyName: true, contactEmail: true, checkInTime: true, checkOutTime: true } });
   const hotel = settings?.propertyName || 'the hotel';
   const money = (minor: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: booking.currencyCode || 'USD' }).format(Number(minor || 0) / 100);
   const date = (value: Date) => formatStayDate(value.toISOString(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
@@ -67,6 +71,7 @@ export async function sendBookingConfirmationEmail(context: any, bookingId: stri
   const url = `${getBaseUrlForEmails()}/bookings/lookup`;
   const html = emailLayout({
     storeName: settings?.propertyName || undefined,
+    supportEmail: settings?.contactEmail || undefined,
     preheader: `Reservation ${booking.confirmationNumber} is confirmed.`,
     title: 'Your reservation is confirmed',
     body: `${emailParagraph(`Thank you, ${escapeHtml(booking.guestName || 'guest')}. Your stay at ${escapeHtml(hotel)} is confirmed.`)}
@@ -92,7 +97,7 @@ ${emailMuted('Look it up any time with your confirmation number and this email a
   return info.messageId || null;
 }
 
-export async function sendPasswordResetEmail(resetToken: string, to: string, baseUrl?: string, audience: 'staff' | 'guest' = 'staff'): Promise<void> {
+export async function sendPasswordResetEmail(resetToken: string, to: string, baseUrl?: string, audience: 'staff' | 'guest' = 'staff', property?: EmailProperty | null): Promise<void> {
   // Use provided baseUrl or fall back to utility function
   const frontendUrl = baseUrl || getBaseUrlForEmails();
   const resetPath = audience === 'guest'
@@ -103,9 +108,10 @@ export async function sendPasswordResetEmail(resetToken: string, to: string, bas
   const info = await getTransport().sendMail({
     to,
     from: mailFrom(),
-    subject: "Your password reset token!",
+    subject: property?.propertyName ? `Reset your password for ${property.propertyName}` : 'Reset your password',
     html: passwordResetEmail({
       url: `${frontendUrl}${resetPath}`,
+      property,
     }),
   });
   if (process.env.SMTP_USER?.includes("ethereal.email")) {
