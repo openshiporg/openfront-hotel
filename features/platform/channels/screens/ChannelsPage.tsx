@@ -223,7 +223,7 @@ export function ChannelsPage() {
                     {latestError ? (
                       <Callout tone="danger" title="Latest sync error">
                         <p className="[overflow-wrap:anywhere]">{latestError}</p>
-                        <p className="mt-1 font-mono text-xs opacity-80">Reference {lastEvent?.id || channel.id}</p>
+                        {lastEvent?.occurredAt ? <p className="mt-1 text-xs opacity-80">Recorded {formatDateTime(lastEvent.occurredAt)}</p> : null}
                       </Callout>
                     ) : null}
                     {channelReservations.length > 0 ? (
