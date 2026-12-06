@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { PhotoLightbox, type Photo, type PhotoLightboxHandle } from './PhotoLightbox';
+import { sized } from '../../lib/photos';
 
 /** Masonry photo grid; every photograph opens the full-screen viewer at its position. */
 export function GalleryGrid({ photos, title }: { photos: Photo[]; title: string }) {
@@ -10,7 +11,7 @@ export function GalleryGrid({ photos, title }: { photos: Photo[]; title: string 
     <div className="sf-gallerygrid">
       {photos.map((photo, index) => <figure key={photo.id}>
         <button type="button" aria-label={`Open photograph: ${photo.alt}`} onClick={() => viewer.current?.open(index)}>
-          <img src={photo.src} alt={photo.alt} loading={index < 2 ? 'eager' : 'lazy'} />
+          <img {...sized(photo.src, '(min-width: 960px) 33vw, (min-width: 620px) 50vw, 100vw')} alt={photo.alt} decoding="async" loading={index < 2 ? 'eager' : 'lazy'} />
         </button>
         {photo.caption && <figcaption>{photo.caption}</figcaption>}
       </figure>)}

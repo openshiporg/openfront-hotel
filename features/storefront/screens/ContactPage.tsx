@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
+import Link from '../components/IntentLink';
 import { CircleCheck, Clock, Mail, MapPin, Phone, Send } from 'lucide-react';
 import { useHotelSettings } from '../components/HotelSettingsProvider';
 import { Notice } from '../components/ui';

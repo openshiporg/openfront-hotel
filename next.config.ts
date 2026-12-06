@@ -17,11 +17,20 @@ const nextConfig: NextConfig = {
       { source: '/api/webhooks/channel/:channelId', destination: '/api/payment-webhooks/channel-:channelId' },
     ];
   },
+  // Photographs that ship with the site change only on a deploy: browsers may keep them for a
+  // day and reuse a stale copy while checking for a newer one.
+  async headers() {
+    return [
+      { source: '/images/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
+    ];
+  },
   // Workaround since we diverged from Keystone reltionship and document views
   // typescript: {
   //   ignoreBuildErrors: true,
   // },
   images: {
+    // Resized copies are kept for 31 days; a changed photograph has a new address.
+    minimumCacheTTL: 2678400,
     remotePatterns: [
       {
         protocol: 'https',

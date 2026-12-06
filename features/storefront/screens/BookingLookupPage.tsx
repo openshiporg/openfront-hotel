@@ -2,7 +2,7 @@
 import { formatStayDate } from '@/lib/hotelCalendarDate';
 
 import * as React from 'react';
-import Link from 'next/link';
+import Link from '../components/IntentLink';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, BedDouble, CalendarDays, CalendarPlus, Mail, ReceiptText, ShieldCheck } from 'lucide-react';
 

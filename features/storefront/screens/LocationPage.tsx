@@ -2,6 +2,7 @@ import { ArrowUpRight, Car, Clock, Luggage, Mail, Navigation, Phone } from 'luci
 import { getHotelSettings } from '../lib/hotel-settings';
 import { StayLink } from '../components/StayProvider';
 import { PageHead } from '../components/ui';
+import { sized } from '../lib/photos';
 
 export default async function LocationPage() {
   const identity = await getHotelSettings(); const address = [identity.address.line1, identity.address.line2].filter(Boolean).join(', ');
@@ -10,7 +11,7 @@ export default async function LocationPage() {
     <PageHead eyebrow="Location & arrival" title={<>Find your way <em>here.</em></>} lead={`A few practical details before your stay at ${identity.name}.`} />
     <section className="sf-wrap" aria-labelledby="location-address" style={{ paddingBottom: 'clamp(48px, 7vw, 96px)' }}>
       <div className="sf-card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(380px, 100%), 1fr))', overflow: 'hidden' }}>
-        <div className="sf-media" style={{ borderRadius: 0, minHeight: 360 }}><img src={identity.media.location.imagePath} alt={identity.media.location.altText} style={{ position: 'absolute', inset: 0 }} /></div>
+        <div className="sf-media" style={{ borderRadius: 0, minHeight: 360 }}><img {...sized(identity.media.location.imagePath, '(min-width: 900px) 50vw, 100vw')} alt={identity.media.location.altText} style={{ position: 'absolute', inset: 0 }} /></div>
         <div className="sf-pad-lg sf-stack" style={{ '--stack': '18px', alignSelf: 'center' } as React.CSSProperties}>
           <p className="sf-eyebrow">{identity.name}</p>
           <h2 id="location-address" className="sf-h2">{identity.address.line1 || <>Your arrival <em>starts here.</em></>}</h2>

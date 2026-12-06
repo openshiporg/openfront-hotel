@@ -8,6 +8,7 @@ import type { RoomType } from '@/lib/types';
 import { AmenityList } from '../components/room/AmenityIcon';
 import { RoomFacts } from '../components/room/RoomCard';
 import { PageHead } from '../components/ui';
+import { sized } from '../lib/photos';
 
 export default async function AmenitiesPage() {
   const identity = await getHotelSettings(); let rooms: RoomType[] = [];
@@ -16,7 +17,7 @@ export default async function AmenitiesPage() {
     <PageHead eyebrow="Around the house" title={<>The details <em>of your stay.</em></>} lead={`Get to know ${identity.name}, from the spaces you see to the comforts in your room.`} />
     <section className="sf-wrap" aria-labelledby="amenities-closer" style={{ paddingBottom: 'clamp(48px, 7vw, 96px)' }}>
       <div className="sf-split">
-        <div className="sf-band__media"><img src={identity.media.amenity.imagePath} alt={identity.media.amenity.altText} /></div>
+        <div className="sf-band__media"><img {...sized(identity.media.amenity.imagePath, '(min-width: 900px) 50vw, 100vw')} alt={identity.media.amenity.altText} /></div>
         <div className="sf-stack" style={{ '--stack': '20px' } as React.CSSProperties}>
           <p className="sf-eyebrow">A closer look</p>
           <h2 id="amenities-closer" className="sf-h2">Make room for <em>your kind of stay.</em></h2>
@@ -33,7 +34,7 @@ export default async function AmenitiesPage() {
           <StayLink href="/rooms" className="sf-link">Compare rooms & rates <ArrowUpRight aria-hidden="true" /></StayLink>
         </div>
         {rooms.length ? <div className="sf-stack" style={{ '--stack': '16px' } as React.CSSProperties}>{rooms.map(room => <article key={room.id} className="sf-card sf-roomrow" aria-labelledby={`amenities-${room.id}`}>
-          <div className="sf-media" style={{ borderRadius: 0, minHeight: 240 }}><img src={primaryRoomImage(room)} alt={room.name} loading="lazy" style={{ position: 'absolute', inset: 0 }} /></div>
+          <div className="sf-media" style={{ borderRadius: 0, minHeight: 240 }}><img {...sized(primaryRoomImage(room), '(min-width: 1100px) 360px, (min-width: 768px) 33vw, 86vw')} alt={room.name} loading="lazy" decoding="async" style={{ position: 'absolute', inset: 0 }} /></div>
           <div className="sf-pad sf-stack" style={{ '--stack': '14px' } as React.CSSProperties}>
             <div className="sf-row" style={{ justifyContent: 'space-between' }}><h3 id={`amenities-${room.id}`} className="sf-h3">{room.name}</h3><StayLink href={`/rooms/${room.id}`} className="sf-link">Room details <ArrowUpRight aria-hidden="true" /></StayLink></div>
             <RoomFacts room={room} />

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
+import Link from '../IntentLink';
 import { KeyRound, Search } from 'lucide-react';
 import { createGuestAccountAction, signInGuestAction, type AccountFormState } from '../../actions/account';
 import { GuestSearchSubmitButton } from '../GuestSearchSubmitButton';

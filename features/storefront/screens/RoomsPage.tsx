@@ -1,7 +1,7 @@
 'use client';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
+import Link from '../components/IntentLink';
 import { ArrowDown, BedDouble, Check, RefreshCw, SlidersHorizontal, TriangleAlert, X } from 'lucide-react';
 import { graphqlClient } from '@/lib/graphql-client';
 import { GET_ROOM_TYPES, GET_AVAILABLE_ROOMS, GET_STOREFRONT_QUOTE } from '@/lib/queries';

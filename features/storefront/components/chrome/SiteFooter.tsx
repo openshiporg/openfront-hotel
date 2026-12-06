@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '../IntentLink';
 import { ArrowRight } from 'lucide-react';
 import { useHotelSettings } from '../HotelSettingsProvider';
 import { StayLink } from '../StayProvider';

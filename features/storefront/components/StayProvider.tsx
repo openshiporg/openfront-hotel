@@ -1,6 +1,6 @@
 'use client';
 import { createContext,Suspense,useContext,useEffect,useSyncExternalStore } from 'react';
-import Link from 'next/link';
+import Link from './IntentLink';
 import { useSearchParams } from 'next/navigation';
 import { stayHref,stayParameters } from '../lib/stay-context';
 const EVENT='hotel-stay-change';

@@ -3,6 +3,7 @@ import type { RoomType } from '@/lib/types';
 import { BED_CONFIG_LABELS, primaryRoomImage, roomCopy } from '@/lib/hotel-storefront';
 import { money } from '../../lib/stay-context';
 import { StayLink } from '../StayProvider';
+import { sized } from '../../lib/photos';
 
 /** Lowest public, non-promotional base rate. A reference, not a dated price. */
 export function referenceRate(room: Pick<RoomType, 'ratePlans'>) {
@@ -25,7 +26,7 @@ export function RoomCard({ room, href, priority = false }: { room: RoomType; hre
   const rate = referenceRate(room);
   return <article className="sf-roomcard">
     <div className="sf-media">
-      <img src={primaryRoomImage(room)} alt={room.roomImages?.[0]?.altText || room.name} loading={priority ? 'eager' : 'lazy'} />
+      <img {...sized(primaryRoomImage(room), '(min-width: 1100px) 360px, (min-width: 768px) 33vw, 86vw')} decoding="async" alt={room.roomImages?.[0]?.altText || room.name} loading={priority ? 'eager' : 'lazy'} />
     </div>
     <div className="sf-roomcard__body">
       {room.eyebrow && <p className="sf-eyebrow">{room.eyebrow}</p>}

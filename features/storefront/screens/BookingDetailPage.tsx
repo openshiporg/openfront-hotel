@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
+import Link from '../components/IntentLink';
 import { useParams } from 'next/navigation';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowLeft, CalendarPlus, CalendarX2, Check, Copy, CreditCard, KeyRound, Mail, MapPin, MessageCircle, Moon, PenLine, Phone, Printer, RefreshCw, X } from 'lucide-react';
@@ -25,6 +25,7 @@ import { useScrollSpy } from '../lib/use-scroll-spy';
 import { Notice, Skeleton, StatePanel } from '../components/ui';
 import { StayPicker } from '../components/stay/StayCalendar';
 import { propertyToday } from '../lib/calendar';
+import { sized } from '../lib/photos';
 
 interface Booking {
   id: string;
@@ -311,7 +312,7 @@ export default function BookingDetailPage() {
         </div>
       </div>
       <div className="sf-pass__media">
-        <img src={primaryRoomImage(assignment?.roomType)} alt={assignment?.roomType?.roomImages?.[0]?.altText || assignment?.roomType?.name || 'Reserved accommodation'} />
+        <img {...sized(primaryRoomImage(assignment?.roomType), '(min-width: 1000px) 440px, 100vw')} alt={assignment?.roomType?.roomImages?.[0]?.altText || assignment?.roomType?.name || 'Reserved accommodation'} />
         <div className="sf-media__badges" style={{ top: 'auto', bottom: 16 }}><span className="sf-badge sf-badge--onphoto">{assignment?.roomType?.name || 'Accommodation'}{assignment?.roomNumber ? ` · Room ${assignment.roomNumber}` : ''}</span></div>
       </div>
     </article>

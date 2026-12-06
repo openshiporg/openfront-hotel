@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '../IntentLink';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, CalendarDays, Menu, Phone, UserRound, X } from 'lucide-react';

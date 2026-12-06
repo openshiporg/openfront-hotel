@@ -8,6 +8,7 @@ import { StayPlanner } from '../components/stay/StayPlanner';
 import { AmenityIcon, amenityLabel } from '../components/room/AmenityIcon';
 import { CancellationBar } from '../components/CancellationBar';
 import { getHotelSettings } from '../lib/hotel-settings';
+import { sized } from '../lib/photos';
 import { cancellationHeadline, mealPlanLabel, nightMoney } from '../lib/stay-context';
 
 /** Lowest public, non-promotional nightly base rate, without cents when whole. */
@@ -42,7 +43,7 @@ function RoomTile({ room, priority }: { room: RoomType; priority: boolean }) {
   const href = `/rooms/${room.id}`;
   return <article className="rg-room">
     <StayLink href={href} className="rg-room__media" tabIndex={-1} aria-hidden="true">
-      <img src={primaryRoomImage(room)} alt="" loading={priority ? 'eager' : 'lazy'} />
+      <img {...sized(primaryRoomImage(room), '(min-width: 1100px) 360px, (min-width: 768px) 33vw, 86vw')} alt="" loading={priority ? 'eager' : 'lazy'} decoding="async" />
       <span className="rg-room__tag">{room.name}<ChevronRight /></span>
     </StayLink>
     <div className="rg-room__body">
@@ -78,7 +79,7 @@ export default async function HomePage() {
     <section className="rg-hero" aria-labelledby="home-title">
       <div className="rg-hero__media">
         <picture>
-          <img src={identity.media.hero.imagePath} alt={identity.media.hero.altText} fetchPriority="high" />
+          <img {...sized(identity.media.hero.imagePath, '100vw')} alt={identity.media.hero.altText} fetchPriority="high" />
         </picture>
       </div>
       <div className="rg-hero__title">
@@ -125,7 +126,7 @@ export default async function HomePage() {
           <h2 id="home-location" className="rg-h2">{city ? `In ${city}` : 'Finding us'}</h2>
         </header>
         <StayLink href="/location" className="rg-loc__photo" aria-label={`Directions to ${identity.name}`}>
-          <img src={identity.media.location.imagePath} alt={identity.media.location.altText} loading="lazy" />
+          <img {...sized(identity.media.location.imagePath, '(min-width: 1200px) 1120px, 100vw')} alt={identity.media.location.altText} loading="lazy" decoding="async" />
           {address && <span className="rg-loc__addr"><MapPin aria-hidden="true" />{address}</span>}
         </StayLink>
         <ul className="rg-facts">

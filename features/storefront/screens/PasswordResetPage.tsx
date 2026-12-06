@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
+import Link from '../components/IntentLink';
 import { useSearchParams } from 'next/navigation';
 import { requestGuestPasswordResetAction, redeemGuestPasswordResetAction, type AccountFormState } from '../actions/account';
 import { useGuestAccount } from '../components/GuestAccountProvider';

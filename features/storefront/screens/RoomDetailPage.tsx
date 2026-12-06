@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link from '../components/IntentLink';
 import { useParams, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, CalendarClock, ChevronDown, ChevronRight, Clock, Info, MessageCircle, RefreshCw, Tag, TriangleAlert, Utensils } from 'lucide-react';
 import { graphqlClient } from '@/lib/graphql-client';

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
+import Link from '../IntentLink';
 import { ArrowRight, LogOut, Moon, Search } from 'lucide-react';
 import { formatStayDate } from '@/lib/hotelCalendarDate';
 import { changeGuestPasswordAction, loadMoreGuestStaysAction, signOutGuestAccountAction, updateGuestProfileAction, type AccountFormState } from '../../actions/account';

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '../IntentLink';
 import { ArrowRight, CalendarClock } from 'lucide-react';
 import type { RoomType } from '@/lib/types';
 import { primaryRoomImage, roomCopy } from '@/lib/hotel-storefront';
@@ -10,6 +10,7 @@ import { AmenityIcon, amenityLabel } from './AmenityIcon';
 import { RoomFacts, referenceRate } from './RoomCard';
 import { Skeleton } from '../ui';
 import { Checkbox } from '@/components/ui/checkbox';
+import { sized } from '../../lib/photos';
 
 interface RoomResultProps {
   room: RoomType;
@@ -36,7 +37,7 @@ export function RoomResult({ room, query, quote, refusal, dated, pricing, availa
   const amenities = (room.amenities || []).slice(0, 4);
   return <article className="sf-card sf-result">
     <Link href={href} className="sf-media" aria-label={`Explore ${room.name}`} tabIndex={-1}>
-      <img src={primaryRoomImage(room)} alt={room.roomImages?.[0]?.altText || room.name} loading="lazy" />
+      <img {...sized(primaryRoomImage(room), '(min-width: 768px) 420px, 100vw')} decoding="async" alt={room.roomImages?.[0]?.altText || room.name} loading="lazy" />
     </Link>
     <div className="sf-result__body">
       <div className="sf-result__info">

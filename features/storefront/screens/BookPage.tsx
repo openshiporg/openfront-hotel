@@ -1,6 +1,6 @@
 'use client';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link from '../components/IntentLink';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Elements } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
@@ -25,6 +25,7 @@ import { ratePlanStayMessage, roomSearchValidationMessage, selectInitialPublicRa
 import { propertyToday } from '../lib/calendar';
 import { STRIPE_FONTS, stripeAppearance } from '../lib/stripe-appearance';
 import { settleBookingPayment } from '../lib/payment-settlement';
+import { sized } from '../lib/photos';
 interface Provider { id: string; name: string; code: string; displayName?: string | null; publicClientKey?: string | null }
 interface Session { id: string; amount: number; clientSecret?: string | null; approveLink?: string | null }
 
@@ -200,7 +201,7 @@ function BookContent() {
 
       <aside className="sf-checkout__aside" aria-label="Your stay">
         <div className="sf-card sf-summary">
-          {room && <div className="sf-summary__media"><img src={primaryRoomImage(room)} alt={room.name} /></div>}
+          {room && <div className="sf-summary__media"><img {...sized(primaryRoomImage(room), '(min-width: 1000px) 440px, 100vw')} alt={room.name} /></div>}
           <div className="sf-summary__body">
             <div>
               <p className="sf-eyebrow sf-eyebrow--plain">Your stay</p>

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
+import Link from './IntentLink';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { graphqlClient } from '@/lib/graphql-client';
