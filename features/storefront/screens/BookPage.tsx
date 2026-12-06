@@ -4,7 +4,7 @@ import Link from '../components/IntentLink';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Elements } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, CreditCard, ExternalLink, Lock, Moon, RefreshCw, TriangleAlert, Users, Wallet } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, CreditCard, ExternalLink, Lock, Moon, RefreshCw, TriangleAlert, Users, Wallet } from 'lucide-react';
 import { graphqlClient } from '@/lib/graphql-client';
 import { CREATE_STOREFRONT_BOOKING, GET_BOOKING_PAYMENT_PROVIDERS, GET_ROOM_TYPE, GET_ROOM_TYPES, GET_STOREFRONT_QUOTE, GET_GUEST_BOOKING, INITIATE_BOOKING_PAYMENT_SESSION } from '@/lib/queries';
 import type { Booking, RoomType } from '@/lib/types';
@@ -118,6 +118,9 @@ function BookContent() {
   const guestCount = held?.numberOfGuests || Number(adults) + Number(children);
   const nights = displayedTerms?.nights || held?.numberOfNights || 0;
   const presentation = held ? reservationPresentation(held.status) : null;
+  // On a phone the stay folds to one line with its total, so the guest form starts on the first screen.
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const summaryTotalMinor = displayedTerms?.totalAmountMinor ?? held?.totalAmountMinor ?? null;
   // Dates outside the current year carry it; within the year it is noise.
   const otherYear = String(departure).slice(0, 4) !== propertyToday(identity.timeZone).slice(0, 4);
 
@@ -200,7 +203,12 @@ function BookContent() {
       </div>
 
       <aside className="sf-checkout__aside" aria-label="Your stay">
-        <div className="sf-card sf-summary">
+        <div className="sf-card sf-summary" data-open={summaryOpen}>
+          <button type="button" className="sf-summary__toggle sf-noprint" aria-expanded={summaryOpen} aria-controls="hotel-stay-summary" onClick={() => setSummaryOpen(value => !value)}>
+            <span className="sf-summary__toggle-stay"><b>{room?.name || 'Your stay'}</b><small>{formatStayDate(arrival, { month: 'short', day: 'numeric' })} to {formatStayDate(departure, { month: 'short', day: 'numeric' })}{nights ? ` · ${nights} ${nights === 1 ? 'night' : 'nights'}` : ''}</small></span>
+            <span className="sf-summary__toggle-total">{summaryTotalMinor != null && <b className="sf-num">{money(summaryTotalMinor, paymentCurrency)}</b>}<small>{summaryOpen ? 'Hide details' : 'Price details'}<ChevronDown aria-hidden="true" /></small></span>
+          </button>
+          <div id="hotel-stay-summary" className="sf-summary__fold">
           {room && <div className="sf-summary__media"><img {...sized(primaryRoomImage(room), '(min-width: 1000px) 440px, 100vw')} alt={room.name} /></div>}
           <div className="sf-summary__body">
             <div>
@@ -220,6 +228,7 @@ function BookContent() {
               <p className="sf-fine" style={{ marginTop: 12 }}>The original rate breakdown is unavailable. These are persisted booking amounts, not a current quote. The current collectible amount is checked before payment; review your reservation for recorded rate terms and statement.</p>
             </section>}
             <Link href={roomHref} className="sf-link sf-link--back sf-noprint"><ArrowLeft aria-hidden="true" />Review room details</Link>
+          </div>
           </div>
         </div>
       </aside>
