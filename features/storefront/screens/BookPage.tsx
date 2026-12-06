@@ -57,6 +57,8 @@ function BookStart() {
 function BookContent() {
   const params = useSearchParams(); const router = useRouter(); const identity = useHotelSettings(); const { account } = useGuestAccount(); const originalQuery = params?.toString() || '';
   const [resumeId] = useState(() => params?.get('bookingId') || '');
+  // On a phone the stay folds to one line with its total, so the guest form starts on the first screen.
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const roomTypeId = params?.get('roomTypeId') || ''; const checkIn = params?.get('checkIn') || ''; const checkOut = params?.get('checkOut') || ''; const adults = params?.get('adults') || '2'; const children = params?.get('children') || '0'; const requestedRate = params?.get('ratePlanId') || ''; const promoCode = params?.get('promoCode') || '';
   const [room, setRoom] = useState<RoomType | null>(null); const [quote, setQuote] = useState<StayQuote | null>(null); const [bookedTerms, setBookedTerms] = useState<Booking['bookedStayTerms']>(null); const [held, setHeld] = useState<Booking | null>(null); const [bookingId, setBookingId] = useState(resumeId); const [reference, setReference] = useState(''); const [loading, setLoading] = useState(true); const [loadError, setLoadError] = useState(''); const [selectionError, setSelectionError] = useState(false); const [revision, setRevision] = useState(0);
   const [providers, setProviders] = useState<Provider[]>([]); const [providerCode, setProviderCode] = useState(''); const [providerError, setProviderError] = useState(''); const [session, setSession] = useState<Session | null>(null); const [paymentError, setPaymentError] = useState(''); const [busy, setBusy] = useState(false); const [confirming, setConfirming] = useState(false); const actionLock = useRef(false); const confirmationLock = useRef(false); const [accepted, setAccepted] = useState(false); const [verification, setVerification] = useState<'idle' | 'checking' | 'unknown'>('idle');
@@ -118,8 +120,6 @@ function BookContent() {
   const guestCount = held?.numberOfGuests || Number(adults) + Number(children);
   const nights = displayedTerms?.nights || held?.numberOfNights || 0;
   const presentation = held ? reservationPresentation(held.status) : null;
-  // On a phone the stay folds to one line with its total, so the guest form starts on the first screen.
-  const [summaryOpen, setSummaryOpen] = useState(false);
   const summaryTotalMinor = displayedTerms?.totalAmountMinor ?? held?.totalAmountMinor ?? null;
   // Dates outside the current year carry it; within the year it is noise.
   const otherYear = String(departure).slice(0, 4) !== propertyToday(identity.timeZone).slice(0, 4);
