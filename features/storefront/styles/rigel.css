@@ -168,19 +168,19 @@
 .rg-room__media img { width: 100%; height: 100%; object-fit: cover; transition: transform 900ms var(--sf-ease); }
 .rg-room:hover .rg-room__media img { transform: scale(1.04); }
 .rg-room__tag { display: none; }
-.rg-room__body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; gap: 0; padding: 7px 8px 7px; }
-.rg-room__name { margin: 0; font-family: var(--display); font-size: 1rem; font-weight: 400; line-height: 1.2; color: var(--ink); }
+.rg-room__body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; min-width: 0; gap: 0; padding: 16px; }
+.rg-room__name { margin: 0 0 6px; font-family: var(--display); font-size: 1rem; font-weight: 400; line-height: 1.2; color: var(--ink); }
 .rg-room__copy { font-family: var(--display); font-size: 0.75rem; line-height: 1.35; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rg-room__foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid #eef0f3; }
+.rg-room__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #eef0f3; }
 .rg-room__bed { display: inline-flex; flex: none; min-width: 0; align-items: center; gap: 5px; font-family: var(--display); font-size: 0.75rem; color: var(--ink-3); white-space: nowrap; }
 .rg-room__bed svg { flex: none; width: 14px; height: 14px; stroke-width: 1.4; }
 .rg-room__price { display: inline-flex; flex: none; align-items: baseline; gap: 4px; margin-left: auto; white-space: nowrap; }
 @media (min-width: 768px) and (max-width: 1240px) { .rg-room__from { display: none; } }
-@media (min-width: 768px) { .rg-room__night { display: none; } .rg-room__foot { gap: 4px; } }
+@media (min-width: 768px) { .rg-room__night { display: none; } }
 .rg-room__price small { font-family: var(--display); font-size: 0.75rem; color: var(--ink-3); }
 .rg-room__price b { font-family: var(--display); font-size: 1.12rem; font-weight: 400; line-height: 1; color: var(--ink); font-variant-numeric: lining-nums; }
 .rg-room__night { display: none; }
-.rg-room__go { position: relative; z-index: 2; flex: none; min-height: 44px; padding: 0 12px; font-size: 0.75rem; }
+.rg-room__go { position: relative; z-index: 2; flex: none; min-height: 38px; padding: 0 16px; font-size: 0.75rem; }
 .rg-more { margin-top: 18px; text-align: center; }
 
 
@@ -314,10 +314,10 @@
   .rg-roomgrid[data-count='2'] .rg-room, .rg-roomgrid[data-count='3'] .rg-room { flex-basis: 92%; }
   .rg-room__media { aspect-ratio: 650 / 318; border-radius: 10px; }
   /* The room name is a heading under the photo, not a pill laid over it. */
-  .rg-room__name { grid-column: 1 / -1; font-size: 1.12rem; }
-  .rg-room__body { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 12px 10px 8px; }
+  .rg-room__name { grid-column: 1 / -1; margin-bottom: 0; font-size: 1.12rem; }
+  .rg-room__body { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; gap: 8px 12px; padding: 14px 10px 10px; }
   .rg-room__copy { align-self: start; font-size: 0.78rem; line-height: 1.35; padding-right: 12px; border-right: 1px solid var(--line); -webkit-line-clamp: 3; }
-  .rg-room__foot { display: grid; justify-items: end; gap: 8px; margin: 0; padding: 0; border: 0; }
+  .rg-room__foot { display: grid; align-self: start; justify-items: end; gap: 8px; margin: 0; padding: 0; border: 0; }
   .rg-room__bed, .rg-room__from { display: none; }
   .rg-room__night { display: inline; }
   .rg-room__price b { font-size: 1.2rem; }
@@ -353,6 +353,7 @@
   .rg-roomgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rg-roomgrid > :nth-child(3) { display: none; }
   .rg-room__bed { display: none; }
+  .rg-room__price { margin-left: 0; }
 }
 
 /* Header/hero stay planner: date fields size to their text so neither date truncates */
@@ -402,7 +403,6 @@
   .rg-hero__search .sf-planner__submit { min-height: 48px; padding-inline: 28px; }
   .rg-section { padding-block: 56px 48px; }
   .rg-head { margin-bottom: 28px; }
-  .rg-room__body { padding: 14px 16px 14px; }
   .rg-room__name { font-size: 1.3rem; }
   .rg-room__copy { font-size: 0.9rem; line-height: 1.45; }
   .rg-room__bed { font-size: 0.85rem; }
@@ -422,10 +422,12 @@
   .sf-night--more button { min-height: 44px; }
   .rg-textlink { min-height: 44px; }
   .rg-facts a { display: inline-flex; align-items: center; min-height: 44px; }
-  .rg-room__name a { display: inline-flex; align-items: center; min-height: 44px; }
+  /* Card titles: the tap area grows by padding that a matching negative margin takes back, so the gaps around the title stay as designed on any number of lines. */
+  .rg-room__name a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+  .rg-room__go { min-height: 44px; }
   .sf-header .sf-wordmark { min-height: 44px; }
-  .sf-roomcard__title a { display: inline-flex; align-items: center; min-height: 44px; }
-  .sf-result__info .sf-h3 a { display: inline-flex; align-items: center; min-height: 44px; }
+  .sf-roomcard__title a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+  .sf-result__info .sf-h3 a { display: inline-block; padding-block: 12px; margin-block: -12px; }
   .sf-stay__day, .sf-stay__blank { height: 44px; }
   .sf-compare-toggle { position: relative; }
   .sf-compare-toggle button[role='checkbox']::after { content: ''; position: absolute; inset: 0; }
