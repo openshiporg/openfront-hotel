@@ -62,9 +62,19 @@ function RoomDetailContent({ slug, query, onRetry }: { slug: string; query: stri
   const [guestsOpen, setGuestsOpen] = useState(false); const [promoOpen, setPromoOpen] = useState(() => Boolean(formFromQuery(query).promoCode));
   const written = useRef(query); const quoteSequence = useRef(0);
   const [month, setMonth] = useState(''); const [preview, setPreview] = useState('');
-  // On phone the dates card is moved above Overview (CSS order), so it is the first tracked section there.
-  const phone = useMediaQuery('(max-width: 767px)');
-  const active = useScrollSpy([...(phone ? ['rates'] : []), ...SECTIONS.map(([id]) => id)], Boolean(room));
+  const phone = useMediaQuery('(max-width: 1023px)');
+  const active = useScrollSpy(SECTIONS.map(([id]) => id), Boolean(room));
+  const [editingStay, setEditingStay] = useState(false);
+  useEffect(() => {
+    const rates = document.getElementById('rates');
+    if (!phone || !rates || typeof IntersectionObserver === 'undefined') return;
+    // Let the inline controls take over as the calendar scrolls into view.
+    const observer = new IntersectionObserver(([entry]) => setEditingStay(entry.isIntersecting), {
+      rootMargin: '-56px 0px -72px',
+    });
+    observer.observe(rates);
+    return () => observer.disconnect();
+  }, [phone, room]);
 
   useEffect(() => {
     let current = true;
@@ -174,18 +184,18 @@ function RoomDetailContent({ slug, query, onRetry }: { slug: string; query: stri
       <section id="photos"><h2 className="sf-sr">Room photographs</h2><RoomGallery images={roomImages(room)} roomName={room.name} /></section>
     </div>
     <nav className="sf-tabs" aria-label="Room sections" style={{ marginTop: 28 }}>
-      <div className="sf-wrap sf-tabs__row"><a href="#rates" className="sf-tabs__rates" aria-current={active === 'rates' ? 'true' : undefined}>Dates & price</a>{SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={active === id ? 'true' : undefined}>{label}</a>)}</div>
+      <div className="sf-wrap sf-tabs__row"><a href="#rates" className="sf-tabs__rates">Dates & price</a>{SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={active === id ? 'true' : undefined}>{label}</a>)}</div>
     </nav>
     <div className="sf-wrap sf-checkout" style={{ paddingBlock: 'clamp(32px, 5vw, 56px)' }}>
       <div style={{ minWidth: 0 }}>
         <section id="overview" className="sf-block">
-          <div className="sf-block__head"><p className="sf-eyebrow">A space of your own</p><h2 className="sf-h2">The room, <em>in detail.</em></h2></div>
+          <div className="sf-block__head"><p className="sf-eyebrow">Overview</p><h2 className="sf-h2">Inside the room.</h2></div>
           <p className="sf-lead">{roomCopy(room)}</p>
           {room.viewDescription && room.viewDescription !== roomCopy(room) && <p className="sf-body" style={{ marginTop: 14 }}>{room.viewDescription}</p>}
         </section>
 
         <section id="rate-plans" className="sf-block" aria-labelledby="rate-plans-title">
-          <div className="sf-block__head"><p className="sf-eyebrow">Rates</p><h2 id="rate-plans-title" className="sf-h2">Choose <em>your rate.</em></h2><p className="sf-muted">Each rate sets its own meals, minimum stay and cancellation terms. The price on the right updates as you choose.</p></div>
+          <div className="sf-block__head"><p className="sf-eyebrow">Rates</p><h2 id="rate-plans-title" className="sf-h2">Choose <em>your rate.</em></h2><p className="sf-muted">Your stay total updates when you choose a rate. Check the meal and cancellation terms before you book.</p></div>
           {room.ratePlans?.length ? <fieldset className="sf-stack" style={{ '--stack': '10px' } as React.CSSProperties}>
             <legend className="sf-sr">Rate plan</legend>
             {room.ratePlans.map(rate => <label key={rate.id} className="sf-choice">
@@ -255,12 +265,11 @@ function RoomDetailContent({ slug, query, onRetry }: { slug: string; query: stri
       </aside>
     </div>
 
-    <div className="sf-mobilebar sf-noprint" role="region" aria-label="Your stay">
+    <div className="sf-mobilebar sf-noprint" hidden={phone && editingStay} role="region" aria-label="Your stay">
       {/* Oil's phone night peek: the first nights of the stay, priced, above the total. */}
-      <div className="sf-mobilebar__nights" aria-live="polite">
-        {peek.nights.length ? peek.nights.slice(0, 5).map(night => <span key={night.date}>{dayParts(night.date).weekday} {dayParts(night.date).day} <b>{money(night.amountMinor, peek.currencyCode)}</b></span>)
-          : <span>{form.checkIn ? 'Choose a check-out to see each night’s charge here.' : 'Choose your dates to see each night’s charge here.'}</span>}
-      </div>
+      {peek.nights.length > 0 && <div className="sf-mobilebar__nights" aria-live="polite">
+        {peek.nights.slice(0, 5).map(night => <span key={night.date}>{dayParts(night.date).weekday} {dayParts(night.date).day} <b>{money(night.amountMinor, peek.currencyCode)}</b></span>)}
+      </div>}
       <div className="sf-mobilebar__row">
         <div className="sf-mobilebar__price">
           {current && quote ? <><span><b>{money(quote.totalAmountMinor, quote.currencyCode)}</b> <small>/ {quote.nights} {quote.nights === 1 ? 'night' : 'nights'} · {guests} {guests === 1 ? 'guest' : 'guests'}</small></span><a href="#rates">View price details</a></>

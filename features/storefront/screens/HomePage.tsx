@@ -91,10 +91,9 @@ export default async function HomePage() {
 
     <section className="rg-section rg-rooms" aria-labelledby="home-rooms">
       <div className="rg-wrap">
-        <header className="rg-head">
-          <p className="rg-eyebrow">Our rooms</p>
-          <h2 id="home-rooms" className="rg-h2"><span className="rg-desk">Thoughtful comfort. Timeless style.</span><span className="rg-phone">Relax in comfort</span></h2>
-          <p className="rg-head__lead">{rooms.length ? `${rooms.length} ${rooms.length === 1 ? 'room type' : 'room types'}, each designed for rest and relaxation.` : ''}</p>
+        <header className="rg-bandhead">
+          <p className="rg-eyebrow">Accommodation</p>
+          <h2 id="home-rooms" className="rg-h2">Rooms & suites</h2>
         </header>
         {rooms.length
           ? <div className="rg-roomgrid" data-count={Math.min(rooms.length, 3)}>{rooms.slice(0, 3).map((room, index) => <RoomTile key={room.id} room={room} priority={index === 0} />)}</div>
@@ -104,7 +103,7 @@ export default async function HomePage() {
             <p className="sf-muted">Please try the room search again or contact the property for help planning your stay.</p>
             <div className="sf-row"><StayLink href="/rooms" className="sf-btn sf-btn--ghost">Open room search</StayLink><StayLink href="/contact" className="sf-link">Contact the property</StayLink></div>
           </div>}
-        {rooms.length > 3 && <p className="rg-more"><StayLink href="/rooms" className="rg-textlink">All {rooms.length} rooms <ArrowRight aria-hidden="true" /></StayLink></p>}
+        {rooms.length > 0 && <p className="rg-band__more"><StayLink href="/rooms" className="rg-textlink">All rooms <ArrowRight aria-hidden="true" /></StayLink></p>}
       </div>
     </section>
 
