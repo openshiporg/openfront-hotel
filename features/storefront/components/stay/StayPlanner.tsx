@@ -7,7 +7,7 @@ import { ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, UserR
 import { useStay } from '../StayProvider';
 import { useHotelSettings } from '../HotelSettingsProvider';
 import { roomSearchValidationMessage } from '../../lib/qa-workflows';
-import { stayNights } from '../../lib/stay-context';
+import { calendarDay, stayNights } from '../../lib/stay-context';
 import { addDays, dayParts, daysBetween, monthStart, monthTitle, propertyToday } from '../../lib/calendar';
 import { useMediaQuery } from '../../lib/use-media-query';
 import { useStayAvailability } from '../../lib/use-stay-availability';
@@ -32,9 +32,15 @@ function PlannerForm({ initial, variant, className }: { initial: string; variant
   const planner = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState(() => {
     const params = new URLSearchParams(initial);
-    // The home search opens on tonight, one night, so the fastest search is a single tap.
-    const tonight = variant === 'hero' && !params.get('checkIn') ? propertyToday(identity.timeZone) : '';
-    return { checkIn: params.get('checkIn') || tonight, checkOut: params.get('checkOut') || (tonight ? addDays(tonight, 1) : ''), adults: Number(params.get('adults') || 2), children: Number(params.get('children') || 0) };
+    // Only an undated home search defaults to tonight. An invalid or partial
+    // handoff must not turn into a different stay when formatted or submitted.
+    const undated = !params.has('checkIn') && !params.has('checkOut');
+    const tonight = variant === 'hero' && undated ? propertyToday(identity.timeZone) : '';
+    const arrival = params.get('checkIn') || '';
+    const departure = params.get('checkOut') || '';
+    const checkIn = calendarDay(arrival) ? arrival : tonight;
+    const checkOut = calendarDay(departure) ? departure : tonight ? addDays(tonight, 1) : '';
+    return { checkIn, checkOut, adults: Number(params.get('adults') || 2), children: Number(params.get('children') || 0) };
   });
   const [panel, setPanel] = useState<Panel>(null);
   const [error, setError] = useState('');
