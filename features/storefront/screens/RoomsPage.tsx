@@ -28,7 +28,7 @@ function RoomsContent() {
   const queryError = roomSearchValidationMessage(from, to, adults, children); const dated = Boolean(from && to && !queryError); const nights = stayNights(from, to);
   const [rooms, setRooms] = useState<AvailableRoom[]>([]); const [quotes, setQuotes] = useState<Record<string, StayQuote>>({}); const [refusals, setRefusals] = useState<Record<string, string>>({}); const [loading, setLoading] = useState(true); const [pricing, setPricing] = useState(false); const [error, setError] = useState(''); const [retry, setRetry] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const amenityQuery = params?.get('amenities') || ''; const amenities = useMemo(() => amenityQuery.split(',').filter(Boolean), [amenityQuery]); const sort = params?.get('sortBy') || 'price_asc'; const price = params?.get('priceRange') || ''; const comparison = (params?.get('compare') || '').split(',').filter(Boolean).slice(0, 3);
+  const amenityQuery = params?.get('amenities') || ''; const amenities = useMemo(() => amenityQuery.split(',').filter(Boolean), [amenityQuery]); const sort = params?.get('sortBy') || 'price_asc'; const price = params?.get('priceRange') || '';
   const update = (values: Record<string, string | null>) => { const next = new URLSearchParams(query); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); router.push(`/rooms?${next}#results`, { scroll: false }); };
   useEffect(() => {
     let active = true; setLoading(true); setError(''); setQuotes({}); setRefusals({}); setPricing(false); setRooms([]);
@@ -52,8 +52,11 @@ function RoomsContent() {
     if (price) { const [min, max] = price.split('-').map(Number); if (Number.isFinite(min) && Number.isFinite(max)) rows = rows.filter(room => room.baseRate >= min && room.baseRate <= max); }
     const direction = sort.endsWith('desc') ? -1 : 1; return rows.sort((a, b) => { if (sort.startsWith('occupancy')) return direction * (a.maxOccupancy - b.maxOccupancy); if (sort.startsWith('size')) return direction * ((a.squareFeet || 0) - (b.squareFeet || 0)); if (dated) { const aq = quotes[a.id], bq = quotes[b.id]; if (!aq || !bq) return aq ? -1 : bq ? 1 : 0; if (aq.currencyCode !== bq.currencyCode) return aq.currencyCode.localeCompare(bq.currencyCode); return direction * (aq.totalAmountMinor - bq.totalAmountMinor); } return direction * (a.baseRate - b.baseRate); });
   }, [rooms, adults, children, dated, amenities, price, sort, quotes]);
-  const selected = rooms.filter(room => comparison.includes(room.id)); const options = [...new Set(rooms.flatMap(room => room.amenities || []))].sort();
   const guests = Number(adults) + Number(children);
+  // Keep comparisons across refinements, but only count distinct rooms that fit this stay.
+  const comparable = new Set(rooms.filter(room => room.maxOccupancy >= guests && (!dated || (room.availableCount || 0) > 0)).map(room => room.id));
+  const comparison = loading || error || queryError ? [] : [...new Set((params?.get('compare') || '').split(','))].filter(id => comparable.has(id)).slice(0, 3);
+  const selected = rooms.filter(room => comparison.includes(room.id)); const options = [...new Set(rooms.flatMap(room => room.amenities || []))].sort();
   const filterCount = amenities.length + (price ? 1 : 0);
   const clearFilters = () => update({ amenities: null, priceRange: null });
 
