@@ -37,6 +37,20 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
   // receiving a newer revision clears it.
   const selectedRevision = tasks.find(item => item.id === taskId)?.updatedAt;
   React.useEffect(() => { setInspected(false); setNotes(''); setFeedback(null); }, [taskId, selectedRevision]);
+  // An assignee chosen here stands only while the task still has the assignee it was chosen over. Once someone
+  // reassigns the task, show theirs, so saving cannot hand the room back. Other changes to the task keep the choice.
+  const selectedTask = tasks.find(item => item.id === taskId);
+  const listed = Boolean(selectedTask);
+  const currentAssigneeId = selectedTask?.assignedTo?.id || '';
+  const chosenOver = React.useRef('');
+  React.useEffect(() => {
+    if (!listed) return;
+    const previous = chosenOver.current;
+    chosenOver.current = currentAssigneeId;
+    if (previous === currentAssigneeId || staffId === currentAssigneeId) return;
+    setStaffId(currentAssigneeId);
+    setFeedback({ tone: 'info', text: 'This task was reassigned. The current assignee is now selected.' });
+  }, [taskId, listed, currentAssigneeId, staffId]);
   React.useEffect(() => {
     getHousekeepingStaffCapabilities().then(value => setDispatchStaff(value.staff)).catch(error => setFeedback({ tone: 'error', text: error.message }));
   }, []);
