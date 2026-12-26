@@ -26,7 +26,10 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
   const [inspected, setInspected] = React.useState(false);
   const [feedback, setFeedback] = React.useState<Feedback>(null);
   const [busy, setBusy] = React.useState(false);
-  const [dispatchStaff, setDispatchStaff] = React.useState(staff);
+  const [loadedStaff, setLoadedStaff] = React.useState<typeof staff | null>(null);
+  const [staffRead, setStaffRead] = React.useState<'loading' | 'failed' | 'retrying' | 'done'>('loading');
+  // Until the staff request succeeds, use the staff the page loaded with its tasks; both follow the same eligibility.
+  const dispatchStaff = loadedStaff ?? staff;
   const [pending, setPending] = React.useState<Pending[]>([]);
 
   // Only open tasks can be picked, so a selected task that is completed, or leaves the list, is no longer selected.
@@ -62,9 +65,11 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
     setStaffId(currentAssigneeId);
     setFeedback({ tone: 'info', text: 'This task was reassigned. The current assignee is now selected.' });
   }, [taskId, listed, currentAssigneeId, staffId]);
-  React.useEffect(() => {
-    getHousekeepingStaffCapabilities().then(value => setDispatchStaff(value.staff)).catch(error => setFeedback({ tone: 'error', text: error.message }));
-  }, []);
+  function loadStaff() {
+    getHousekeepingStaffCapabilities().then(value => { setLoadedStaff(value.staff); setStaffRead('done'); }).catch(() => setStaffRead('failed'));
+  }
+  React.useEffect(() => { loadStaff(); }, []);
+  function retryStaff() { setStaffRead('retrying'); loadStaff(); }
 
   /** False when this device refuses to store the list (full or blocked); the list shown then still matches what is stored. */
   function savePending(next: Pending[]) {
@@ -106,6 +111,8 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
   // The staff list can be loading, unavailable, or no longer include the assignee. Without an option of their own the
   // picker would read "Unassigned" while still saving them.
   const unlistedAssignee = selectedTask?.assignedTo && !dispatchStaff.some(person => person.id === currentAssigneeId) ? selectedTask.assignedTo : null;
+  // A newer staff list can also lack the person just chosen here; the same applies to them.
+  const unlistedChoice = selectedTask && staffId && staffId !== unlistedAssignee?.id && !dispatchStaff.some(person => person.id === staffId);
   const taskLabel = (id: string) => {
     const task = tasks.find(item => item.id === id);
     return task ? `Room ${task.room?.roomNumber || '—'} · ${humanize(task.taskType)}` : id;
@@ -128,6 +135,12 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
         </Callout>
       ) : null}
 
+      {(staffRead === 'failed' || staffRead === 'retrying') && !dispatchStaff.length ? (
+        <Callout role="alert" tone="danger" title="The staff list could not be loaded" action={<Button type="button" size="sm" variant="outline" disabled={staffRead === 'retrying'} onClick={retryStaff}><RefreshCw aria-hidden="true" />{staffRead === 'retrying' ? 'Loading staff…' : 'Load staff again'}</Button>}>
+          Tasks cannot be assigned to anyone new until it loads. Your entries are still here.
+        </Callout>
+      ) : null}
+
       <FormGrid columns={3}>
         <Field label="Open task" htmlFor="dispatch-task">
           <NativeSelect id="dispatch-task" aria-label="Housekeeping task" value={taskId} onChange={event => { noteUnsaved.current = false; setTaskId(event.target.value); setStaffId(tasks.find(task => task.id === event.target.value)?.assignedTo?.id || ''); }}>
@@ -139,6 +152,7 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
           <NativeSelect id="dispatch-staff" aria-label="Assigned housekeeping staff" value={staffId} onChange={event => setStaffId(event.target.value)}>
             <option value="">Unassigned</option>
             {unlistedAssignee ? <option value={unlistedAssignee.id}>{unlistedAssignee.name || 'Name unavailable'} (current assignee)</option> : null}
+            {unlistedChoice ? <option value={staffId}>Selected staff member (no longer listed)</option> : null}
             {dispatchStaff.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
           </NativeSelect>
         </Field>
@@ -151,7 +165,7 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
         <Button type="button" size="sm" variant="outline" disabled={busy || !selectedTask} onClick={() => queue(false)}><ListPlus aria-hidden="true" />Save assignment</Button>
         <Button type="button" size="sm" variant="outline" disabled={busy || !selectedTask} onClick={() => queue(true)}><ListPlus aria-hidden="true" />Mark complete</Button>
         <Button type="button" size="sm" disabled={busy || !pending.length} onClick={sync}><CloudUpload aria-hidden="true" />Send {pending.length} saved</Button>
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => onRefresh()}><RefreshCw aria-hidden="true" />Refresh tasks</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { if (staffRead === 'failed') retryStaff(); onRefresh(); }}><RefreshCw aria-hidden="true" />Refresh tasks</Button>
       </div>
       <ActionMessage feedback={feedback} />
 
