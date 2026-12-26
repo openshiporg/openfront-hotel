@@ -22,7 +22,7 @@ const NO_ANSWER = /^(The )?request could not be completed/i;
  * Assignment, inspection and completion commands queued on this device and
  * synced to the property. The server rechecks permissions and revisions.
  */
-export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[]; staff: Array<{ id: string; name: string }>; onRefresh: () => unknown }) {
+export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefresh }: { tasks: Task[]; tasksRead?: 'loading' | 'failed' | 'done'; staff: Array<{ id: string; name: string }>; onRefresh: () => unknown }) {
   const [taskId, setTaskId] = React.useState('');
   const [staffId, setStaffId] = React.useState('');
   const [notes, setNotes] = React.useState('');
@@ -130,9 +130,12 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
   const unlistedAssignee = selectedTask?.assignedTo && !dispatchStaff.some(person => person.id === currentAssigneeId) ? selectedTask.assignedTo : null;
   // A newer staff list can also lack the person just chosen here; the same applies to them.
   const unlistedChoice = selectedTask && staffId && staffId !== unlistedAssignee?.id && !dispatchStaff.some(person => person.id === staffId);
+  // A saved update holds only its task's ID; the room comes from the loaded tasks. Without it, say why. The ID stays as a
+  // reference so that two such updates can still be told apart.
   const taskLabel = (id: string) => {
     const task = tasks.find(item => item.id === id);
-    return task ? `Room ${task.room?.roomNumber || '—'} · ${humanize(task.taskType)}` : id;
+    return task ? `Room ${task.room?.roomNumber || '—'} · ${humanize(task.taskType)}`
+      : `${tasksRead === 'loading' ? 'Room still loading' : tasksRead === 'failed' ? 'Room could not be loaded' : 'Room unknown, task not in the current list'} (task reference ${id})`;
   };
   // One task can have several saved updates; who each one assigns, and its notes, are what tell them apart.
   const updateDetails = ({ options }: Pending) => {
@@ -193,7 +196,7 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
           {pending.map(item => (
             <li key={item.options.idempotencyKey} className="flex flex-col gap-2 px-3 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
               <span className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="font-medium">{taskLabel(item.taskId)}</span>
+                <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{taskLabel(item.taskId)}</span>
                 <StatusPill kind="task" value={item.options.expectedStatus} />
                 <span className="text-muted-foreground" aria-hidden="true">→</span>
                 <StatusPill kind="task" value={item.status} />

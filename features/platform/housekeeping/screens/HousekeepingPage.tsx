@@ -203,7 +203,7 @@ export function HousekeepingPage() {
             <WorkspaceTabsTrigger value="services">Guest services</WorkspaceTabsTrigger>
             <WorkspaceTabsTrigger value="skills">Staff skills</WorkspaceTabsTrigger>
           </WorkspaceTabsList>
-          <WorkspaceTabsContent value="dispatch" className="p-4 sm:p-5"><HousekeepingDispatch tasks={tasks} staff={staff} onRefresh={fetchData} /></WorkspaceTabsContent>
+          <WorkspaceTabsContent value="dispatch" className="p-4 sm:p-5"><HousekeepingDispatch tasks={tasks} tasksRead={loading ? 'loading' : error ? 'failed' : 'done'} staff={staff} onRefresh={fetchData} /></WorkspaceTabsContent>
           <WorkspaceTabsContent value="outages" className="p-4 sm:p-5"><RoomOutageControls rooms={rooms} /></WorkspaceTabsContent>
           <WorkspaceTabsContent value="services" className="p-4 sm:p-5"><StayServiceDesk rooms={rooms} staff={staff} /></WorkspaceTabsContent>
           <WorkspaceTabsContent value="skills" className="p-4 sm:p-5"><StaffCapabilityEditor /></WorkspaceTabsContent>
