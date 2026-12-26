@@ -34,7 +34,15 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
   // A checklist confirmation belongs to one task at one revision; selecting another task or
   // receiving a newer revision clears it.
   const selectedRevision = tasks.find(item => item.id === taskId)?.updatedAt;
-  React.useEffect(() => { setInspected(false); setNotes(''); setFeedback(null); }, [taskId, selectedRevision]);
+  const selectedIsOpen = openTasks.some(item => item.id === taskId);
+  // A note typed for this task and not yet saved outlives a newer revision. One already saved does not, so it cannot be
+  // added twice, and choosing another task drops it.
+  const noteUnsaved = React.useRef(false);
+  React.useEffect(() => {
+    setInspected(false);
+    if (!noteUnsaved.current) { setNotes(''); setFeedback(null); return; }
+    setFeedback({ tone: 'info', text: selectedIsOpen ? 'This task was refreshed. Check your unsaved note before saving.' : 'This task is no longer open. Your note has not been saved.' });
+  }, [taskId, selectedRevision, selectedIsOpen]);
   // After the effect above, which would otherwise clear a failed read's message as the page opens.
   React.useEffect(() => {
     try { const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); if (Array.isArray(stored)) setPending(stored); }
@@ -75,6 +83,7 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
     if (complete && requiresInspectionChecklist(task) && !inspected) { setFeedback({ tone: 'error', text: 'Record the room safety, cleanliness and repair checks before inspection completion.' }); return; }
     const item: Pending = { taskId, status: complete ? 'completed' : task.status, options: { assignedToId: staffId || null, notes: `${inspected && requiresInspectionChecklist(task) ? `${INSPECTION_CHECKLIST_NOTE} ` : ''}${notes}`.trim(), idempotencyKey: crypto.randomUUID(), expectedStatus: task.status, expectedUpdatedAt: task.updatedAt } };
     if (!savePending([...pending, item])) { setFeedback({ tone: 'error', text: 'Not saved. This device could not store the update. Your entries are still here.' }); return; }
+    noteUnsaved.current = false;
     setFeedback({ tone: 'info', text: 'Command saved on this device. Sync to persist it to the property.' });
   }
 
@@ -121,7 +130,7 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
 
       <FormGrid columns={3}>
         <Field label="Open task" htmlFor="dispatch-task">
-          <NativeSelect id="dispatch-task" aria-label="Housekeeping task" value={taskId} onChange={event => { setTaskId(event.target.value); setStaffId(tasks.find(task => task.id === event.target.value)?.assignedTo?.id || ''); }}>
+          <NativeSelect id="dispatch-task" aria-label="Housekeeping task" value={taskId} onChange={event => { noteUnsaved.current = false; setTaskId(event.target.value); setStaffId(tasks.find(task => task.id === event.target.value)?.assignedTo?.id || ''); }}>
             <option value="">Select open task</option>
             {openTasks.map(task => <option key={task.id} value={task.id}>Room {task.room?.roomNumber} · {humanize(task.taskType)} · {humanize(task.status)}</option>)}
           </NativeSelect>
@@ -134,7 +143,7 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
           </NativeSelect>
         </Field>
         <Field label="Notes" htmlFor="dispatch-notes" optional>
-          <FieldInput id="dispatch-notes" aria-label="Inspection or dispatch notes" placeholder="Inspection, discrepancy or dispatch notes" value={notes} onChange={event => setNotes(event.target.value)} />
+          <FieldInput id="dispatch-notes" aria-label="Inspection or dispatch notes" placeholder="Inspection, discrepancy or dispatch notes" value={notes} onChange={event => { noteUnsaved.current = Boolean(event.target.value.trim()); setNotes(event.target.value); }} />
         </Field>
       </FormGrid>
       <CheckboxField checked={inspected} onChange={setInspected} label="Cleanliness, safety and repairs checked" description="Required before completing an inspection task." />
