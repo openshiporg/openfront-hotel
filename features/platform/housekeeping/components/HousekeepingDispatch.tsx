@@ -29,16 +29,17 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
   const [dispatchStaff, setDispatchStaff] = React.useState(staff);
   const [pending, setPending] = React.useState<Pending[]>([]);
 
-  React.useEffect(() => {
-    try { const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); if (Array.isArray(stored)) setPending(stored); }
-    catch { setFeedback({ tone: 'error', text: 'Updates saved on this device could not be read.' }); }
-  }, []);
   // Only open tasks can be picked, so a selected task that is completed, or leaves the list, is no longer selected.
   const openTasks = tasks.filter(task => task.status !== 'completed');
   // A checklist confirmation belongs to one task at one revision; selecting another task or
   // receiving a newer revision clears it.
   const selectedRevision = tasks.find(item => item.id === taskId)?.updatedAt;
   React.useEffect(() => { setInspected(false); setNotes(''); setFeedback(null); }, [taskId, selectedRevision]);
+  // After the effect above, which would otherwise clear a failed read's message as the page opens.
+  React.useEffect(() => {
+    try { const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); if (Array.isArray(stored)) setPending(stored); }
+    catch { setFeedback({ tone: 'error', text: 'Updates saved on this device could not be read.' }); }
+  }, []);
   // An assignee chosen here stands only while the task still has the assignee it was chosen over. Once someone
   // reassigns the task, show theirs, so saving cannot hand the room back. Other changes to the task keep the choice.
   const selectedTask = openTasks.find(item => item.id === taskId);
@@ -57,14 +58,23 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
     getHousekeepingStaffCapabilities().then(value => setDispatchStaff(value.staff)).catch(error => setFeedback({ tone: 'error', text: error.message }));
   }, []);
 
-  function savePending(next: Pending[]) { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setPending(next); }
+  /** False when this device refuses to store the list (full or blocked); the list shown then still matches what is stored. */
+  function savePending(next: Pending[]) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { return false; }
+    setPending(next);
+    return true;
+  }
+
+  function discard(item: Pending) {
+    if (!savePending(pending.filter(candidate => candidate.options.idempotencyKey !== item.options.idempotencyKey))) setFeedback({ tone: 'error', text: 'Not discarded. This device could not change its saved updates, so the update is still listed and can still be sent.' });
+  }
 
   async function queue(complete: boolean) {
     const task = selectedTask; if (!task) return;
     if (!task.updatedAt) { setFeedback({ tone: 'error', text: 'Refresh task data before queuing an offline update.' }); return; }
     if (complete && requiresInspectionChecklist(task) && !inspected) { setFeedback({ tone: 'error', text: 'Record the room safety, cleanliness and repair checks before inspection completion.' }); return; }
     const item: Pending = { taskId, status: complete ? 'completed' : task.status, options: { assignedToId: staffId || null, notes: `${inspected && requiresInspectionChecklist(task) ? `${INSPECTION_CHECKLIST_NOTE} ` : ''}${notes}`.trim(), idempotencyKey: crypto.randomUUID(), expectedStatus: task.status, expectedUpdatedAt: task.updatedAt } };
-    savePending([...pending, item]);
+    if (!savePending([...pending, item])) { setFeedback({ tone: 'error', text: 'Not saved. This device could not store the update. Your entries are still here.' }); return; }
     setFeedback({ tone: 'info', text: 'Command saved on this device. Sync to persist it to the property.' });
   }
 
@@ -74,7 +84,9 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
       for (const item of pending) {
         if (!item.options.expectedUpdatedAt) throw new Error('This saved update is out of date. Refresh tasks and enter it again.');
         unwrapAction(await updateHousekeepingTaskAction(item.taskId, item.status, item.options));
-        remaining = remaining.filter(candidate => candidate.options.idempotencyKey !== item.options.idempotencyKey); savePending(remaining);
+        remaining = remaining.filter(candidate => candidate.options.idempotencyKey !== item.options.idempotencyKey);
+        // The server recognises an update it has already applied, so sending the leftover copy again is safe.
+        if (!savePending(remaining)) { setFeedback({ tone: 'error', text: `The update for ${taskLabel(item.taskId)} was sent, but this device could not remove its saved copy, so it is still listed. Sending it again will not apply it twice.` }); return; }
       }
       setFeedback({ tone: 'success', text: 'All saved updates were sent.' }); onRefresh();
     } catch (error) {
@@ -145,7 +157,7 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
                 <StatusPill kind="task" value={item.status} />
                 <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{updateDetails(item)}</span>
               </span>
-              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Discard update: ${taskLabel(item.taskId)} · ${humanize(item.status)} · ${updateDetails(item)}`} onClick={() => savePending(pending.filter(candidate => candidate.options.idempotencyKey !== item.options.idempotencyKey))}><Trash2 aria-hidden="true" />Discard</Button>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Discard update: ${taskLabel(item.taskId)} · ${humanize(item.status)} · ${updateDetails(item)}`} onClick={() => discard(item)}><Trash2 aria-hidden="true" />Discard</Button>
             </li>
           ))}
         </ul>
