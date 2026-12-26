@@ -88,6 +88,11 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
     const task = tasks.find(item => item.id === id);
     return task ? `Room ${task.room?.roomNumber || '—'} · ${humanize(task.taskType)}` : id;
   };
+  // One task can have several saved updates; who each one assigns, and its notes, are what tell them apart.
+  const updateDetails = ({ options }: Pending) => {
+    const assignee = [...dispatchStaff, ...staff, ...tasks.map(task => task.assignedTo)].find(person => person?.id === options.assignedToId);
+    return [options.assignedToId ? `Assign to ${assignee?.name || 'staff member (name unavailable)'}` : 'Unassigned', options.notes].filter(Boolean).join(' · ');
+  };
 
   return (
     <div className="space-y-5">
@@ -137,8 +142,9 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
                 <StatusPill kind="task" value={item.options.expectedStatus} />
                 <span className="text-muted-foreground" aria-hidden="true">→</span>
                 <StatusPill kind="task" value={item.status} />
+                <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{updateDetails(item)}</span>
               </span>
-              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => savePending(pending.filter(candidate => candidate.options.idempotencyKey !== item.options.idempotencyKey))}><Trash2 aria-hidden="true" />Discard</Button>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Discard update: ${taskLabel(item.taskId)} · ${humanize(item.status)} · ${updateDetails(item)}`} onClick={() => savePending(pending.filter(candidate => candidate.options.idempotencyKey !== item.options.idempotencyKey))}><Trash2 aria-hidden="true" />Discard</Button>
             </li>
           ))}
         </ul>
