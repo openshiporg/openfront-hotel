@@ -178,6 +178,23 @@ export function HousekeepingDashboard({
   const staffTasks = selectedStaff === 'all' ? tasks : tasks.filter((task) => task.assignedTo?.id === selectedStaff);
   const tasksByView = (status: string) => staffTasks.filter((task) => task.status === status).sort((a, b) => a.priority - b.priority);
   const visibleTasks = tasksByView(taskView);
+  // A status change takes the task out of this view together with the button that had focus. Move focus to the row now in
+  // its place, or to the selected tab when none is left, but only if focus was in that row and has not gone elsewhere.
+  // The row rather than its button, so a repeated Enter cannot start another room.
+  const taskTabs = React.useRef<HTMLDivElement>(null);
+  const taskList = React.useRef<HTMLUListElement>(null);
+  const focusedRow = React.useRef<{ id: string; index: number } | null>(null);
+  React.useEffect(() => {
+    const row = focusedRow.current;
+    if (!row) return;
+    const index = visibleTasks.findIndex((task) => task.id === row.id);
+    if (index >= 0) { row.index = index; return; }
+    focusedRow.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const rows = taskList.current?.children;
+    const target = rows?.length ? rows[Math.min(row.index, rows.length - 1)] : taskTabs.current?.querySelector('[aria-pressed="true"]');
+    (target as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+  });
   // The filter stays on when its person leaves the team list, so it must still be named or the queue would read as clear.
   const filteredToUnlisted = selectedStaff !== 'all' && !staff.some((member) => member.id === selectedStaff);
   const selectedStaffName = filteredToUnlisted
@@ -345,7 +362,7 @@ export function HousekeepingDashboard({
           description="Highest priority first. Starting, pausing and completing tasks updates room readiness."
           actions={selectedStaffName ? <StatusPill tone="info" label={`Assigned to ${selectedStaffName}`} /> : null}
         />
-        <div className="border-b px-4 sm:px-5">
+        <div ref={taskTabs} className="border-b px-4 sm:px-5">
           <FilterTabs
             label="Filter tasks by status"
             value={taskView}
@@ -358,11 +375,13 @@ export function HousekeepingDashboard({
         ) : visibleTasks.length === 0 ? (
           <WorkspaceEmpty compact icon={Sparkles} title={`No ${TASK_VIEWS.find((view) => view.value === taskView)?.label.toLowerCase()} tasks`} description={selectedStaffName ? `Nothing in this state for ${selectedStaffName}.` : 'The queue is clear for this state.'} onClear={filteredToUnlisted ? () => onStaffChange?.('all') : undefined} />
         ) : (
-          <ul className="divide-y">
-            {visibleTasks.map((task) => (
+          <ul ref={taskList} className="divide-y">
+            {visibleTasks.map((task, index) => (
               <TaskRow
                 key={task.id}
                 task={task}
+                onFocus={() => { focusedRow.current = { id: task.id, index }; }}
+                onBlur={() => { focusedRow.current = null; }}
                 onStart={['pending', 'inspection_needed', 'on_hold'].includes(task.status) ? () => onUpdateTaskStatus?.(task.id, 'in_progress') : undefined}
                 onPause={task.status === 'in_progress' ? () => onUpdateTaskStatus?.(task.id, 'on_hold') : undefined}
                 onComplete={['in_progress', 'inspection_needed'].includes(task.status) ? (notes) => onUpdateTaskStatus?.(task.id, 'completed', notes) : undefined}
@@ -375,9 +394,10 @@ export function HousekeepingDashboard({
   );
 }
 
-function TaskRow({ task, onStart, onComplete, onPause }: { task: HousekeepingTask; onStart?: () => void; onComplete?: (notes?: string) => void; onPause?: () => void }) {
+function TaskRow({ task, onFocus, onBlur, onStart, onComplete, onPause }: { task: HousekeepingTask; onFocus: () => void; onBlur: () => void; onStart?: () => void; onComplete?: (notes?: string) => void; onPause?: () => void }) {
   const [checklistOpen, setChecklistOpen] = React.useState(false);
   const [checked, setChecked] = React.useState(false);
+  const completeButton = React.useRef<HTMLButtonElement>(null);
   const mounted = useIsMounted();
   const needsChecklist = requiresInspectionChecklist(task);
   const duration = task.startedAt && task.completedAt
@@ -388,7 +408,7 @@ function TaskRow({ task, onStart, onComplete, onPause }: { task: HousekeepingTas
   const priority = task.priority === 1 ? 'urgent' : task.priority === 2 ? 'high' : null;
 
   return (
-    <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+    <li tabIndex={-1} onFocus={onFocus} onBlur={onBlur} className="flex flex-col gap-3 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:flex-row sm:items-center sm:px-5">
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <div className="w-14 shrink-0 text-center">
           <p className="text-base font-semibold tabular-nums leading-5">{task.room.roomNumber}</p>
@@ -411,11 +431,11 @@ function TaskRow({ task, onStart, onComplete, onPause }: { task: HousekeepingTas
       <div className="flex shrink-0 items-center gap-2 pl-[4.5rem] sm:pl-0">
         {onStart ? <Button size="sm" variant={task.status === 'inspection_needed' ? 'outline' : 'default'} onClick={onStart}><Play aria-hidden="true" />{task.status === 'on_hold' ? 'Resume' : 'Start'}</Button> : null}
         {onPause ? <Button size="sm" variant="outline" onClick={onPause} aria-label={`Put room ${task.room.roomNumber} task on hold`}><Pause aria-hidden="true" />Hold</Button> : null}
-        {onComplete ? <Button size="sm" onClick={() => { if (needsChecklist) { setChecked(false); setChecklistOpen(true); } else onComplete(); }}><Check aria-hidden="true" />{needsChecklist || task.status === 'inspection_needed' ? 'Pass inspection' : 'Done'}</Button> : null}
+        {onComplete ? <Button ref={completeButton} size="sm" onClick={() => { if (needsChecklist) { setChecked(false); setChecklistOpen(true); } else onComplete(); }}><Check aria-hidden="true" />{needsChecklist || task.status === 'inspection_needed' ? 'Pass inspection' : 'Done'}</Button> : null}
       </div>
       {onComplete && needsChecklist ? (
         <AlertDialog open={checklistOpen} onOpenChange={setChecklistOpen}>
-          <AlertDialogContent>
+          <AlertDialogContent onCloseAutoFocus={() => completeButton.current?.focus()}>
             <AlertDialogHeader>
               <AlertDialogTitle>Pass inspection for room {task.room.roomNumber}</AlertDialogTitle>
               <AlertDialogDescription>Confirm the checks for this room before completing its inspection.</AlertDialogDescription>
