@@ -203,6 +203,8 @@ export function HousekeepingDashboard({
 
   const readyPercent = metrics.totalRooms > 0 ? Math.round((metrics.cleanRooms / metrics.totalRooms) * 100) : 0;
   const statusCount = (status: string) => floorRooms.filter((room) => room.status === status).length;
+  // The board's header follows its floor filter, like the status tabs under it. The summary strip stays property-wide.
+  const boardScope = selectedFloor === 'all' ? '' : selectedFloor === 'none' ? ' among rooms with no floor set' : ` on floor ${selectedFloor}`;
 
   return (
     <div className="min-w-0 space-y-6">
@@ -222,7 +224,7 @@ export function HousekeepingDashboard({
         <Panel>
           <PanelHeader
             title="Room board"
-            description={`${metrics.cleanRooms} of ${metrics.totalRooms} rooms vacant. Select a room for details or to escalate an issue.`}
+            description={`${statusCount('vacant')} of ${floorRooms.length} rooms vacant${boardScope}. Select a room for details or to escalate an issue.`}
             actions={(
               <WorkspaceSelect label="Filter rooms by floor" value={selectedFloor} onChange={(floor) => onFloorChange?.(floor)}>
                 <option value="all">All floors</option>
@@ -230,7 +232,7 @@ export function HousekeepingDashboard({
               </WorkspaceSelect>
             )}
           >
-            <Meter value={metrics.cleanRooms} max={metrics.totalRooms} label="Vacant rooms" className="mt-3" />
+            <Meter value={statusCount('vacant')} max={floorRooms.length} label={`Vacant rooms${boardScope}`} className="mt-3" />
           </PanelHeader>
           <div className="border-b px-4 sm:px-5">
             <FilterTabs
