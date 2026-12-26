@@ -33,13 +33,15 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
     try { const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); if (Array.isArray(stored)) setPending(stored); }
     catch { setFeedback({ tone: 'error', text: 'Updates saved on this device could not be read.' }); }
   }, []);
+  // Only open tasks can be picked, so a selected task that is completed, or leaves the list, is no longer selected.
+  const openTasks = tasks.filter(task => task.status !== 'completed');
   // A checklist confirmation belongs to one task at one revision; selecting another task or
   // receiving a newer revision clears it.
   const selectedRevision = tasks.find(item => item.id === taskId)?.updatedAt;
   React.useEffect(() => { setInspected(false); setNotes(''); setFeedback(null); }, [taskId, selectedRevision]);
   // An assignee chosen here stands only while the task still has the assignee it was chosen over. Once someone
   // reassigns the task, show theirs, so saving cannot hand the room back. Other changes to the task keep the choice.
-  const selectedTask = tasks.find(item => item.id === taskId);
+  const selectedTask = openTasks.find(item => item.id === taskId);
   const listed = Boolean(selectedTask);
   const currentAssigneeId = selectedTask?.assignedTo?.id || '';
   const chosenOver = React.useRef('');
@@ -58,7 +60,7 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
   function savePending(next: Pending[]) { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setPending(next); }
 
   async function queue(complete: boolean) {
-    const task = tasks.find(item => item.id === taskId); if (!task) return;
+    const task = selectedTask; if (!task) return;
     if (!task.updatedAt) { setFeedback({ tone: 'error', text: 'Refresh task data before queuing an offline update.' }); return; }
     if (complete && requiresInspectionChecklist(task) && !inspected) { setFeedback({ tone: 'error', text: 'Record the room safety, cleanliness and repair checks before inspection completion.' }); return; }
     const item: Pending = { taskId, status: complete ? 'completed' : task.status, options: { assignedToId: staffId || null, notes: `${inspected && requiresInspectionChecklist(task) ? `${INSPECTION_CHECKLIST_NOTE} ` : ''}${notes}`.trim(), idempotencyKey: crypto.randomUUID(), expectedStatus: task.status, expectedUpdatedAt: task.updatedAt } };
@@ -83,7 +85,6 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
   // The staff list can be loading, unavailable, or no longer include the assignee. Without an option of their own the
   // picker would read "Unassigned" while still saving them.
   const unlistedAssignee = selectedTask?.assignedTo && !dispatchStaff.some(person => person.id === currentAssigneeId) ? selectedTask.assignedTo : null;
-  const openTasks = tasks.filter(task => task.status !== 'completed');
   const taskLabel = (id: string) => {
     const task = tasks.find(item => item.id === id);
     return task ? `Room ${task.room?.roomNumber || '—'} · ${humanize(task.taskType)}` : id;
@@ -126,8 +127,8 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
       </FormGrid>
       <CheckboxField checked={inspected} onChange={setInspected} label="Cleanliness, safety and repairs checked" description="Required before completing an inspection task." />
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={busy || !taskId} onClick={() => queue(false)}><ListPlus aria-hidden="true" />Save assignment</Button>
-        <Button type="button" size="sm" variant="outline" disabled={busy || !taskId} onClick={() => queue(true)}><ListPlus aria-hidden="true" />Mark complete</Button>
+        <Button type="button" size="sm" variant="outline" disabled={busy || !selectedTask} onClick={() => queue(false)}><ListPlus aria-hidden="true" />Save assignment</Button>
+        <Button type="button" size="sm" variant="outline" disabled={busy || !selectedTask} onClick={() => queue(true)}><ListPlus aria-hidden="true" />Mark complete</Button>
         <Button type="button" size="sm" disabled={busy || !pending.length} onClick={sync}><CloudUpload aria-hidden="true" />Send {pending.length} saved</Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => onRefresh()}><RefreshCw aria-hidden="true" />Refresh tasks</Button>
       </div>
