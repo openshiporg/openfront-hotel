@@ -166,11 +166,11 @@ export function HousekeepingDashboard({
     }));
   }, [filteredRooms]);
 
-  const activeTaskByRoom = React.useMemo(() => {
-    const map = new Map<string, HousekeepingTask>();
-    tasks.filter((task) => task.status !== 'completed').forEach((task) => {
-      const existing = map.get(task.room.id);
-      if (!existing || task.priority < existing.priority) map.set(task.room.id, task);
+  // A room can have several open tasks. The most urgent leads its tile; the rest are counted there and listed in its menu.
+  const openTasksByRoom = React.useMemo(() => {
+    const map = new Map<string, HousekeepingTask[]>();
+    tasks.filter((task) => task.status !== 'completed').sort((a, b) => a.priority - b.priority).forEach((task) => {
+      map.set(task.room.id, [...(map.get(task.room.id) || []), task]);
     });
     return map;
   }, [tasks]);
@@ -239,18 +239,21 @@ export function HousekeepingDashboard({
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(5.75rem,1fr))] gap-2">
                     {list.map((room) => {
                       const meta = statusMeta('room', room.status);
-                      const task = activeTaskByRoom.get(room.id);
+                      const [task, ...otherTasks] = openTasksByRoom.get(room.id) || [];
                       return (
                         <DropdownMenu key={room.id}>
                           <DropdownMenuTrigger asChild>
                             <button
                               type="button"
                               className={cn('relative flex min-h-[4.25rem] flex-col items-start justify-between rounded-md border px-2.5 py-2 text-left transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', TONE_SURFACE[meta.tone])}
-                              aria-label={`Room ${room.roomNumber}, ${meta.label}${task ? `, ${taskTypeLabel(task.taskType)} ${statusMeta('task', task.status).label}` : ''}`}
+                              aria-label={`Room ${room.roomNumber}, ${meta.label}${task ? `, ${taskTypeLabel(task.taskType)} ${statusMeta('task', task.status).label}` : ''}${otherTasks.length ? `, ${otherTasks.length} more open ${otherTasks.length === 1 ? 'task' : 'tasks'}` : ''}`}
                             >
                               <span className="flex w-full items-center justify-between gap-1">
                                 <span className="text-sm font-semibold tabular-nums">{room.roomNumber}</span>
-                                <span className={cn('size-1.5 rounded-full', TONE_DOT[meta.tone])} aria-hidden="true" />
+                                <span className="flex items-center gap-1">
+                                  {otherTasks.length ? <span className="text-xs tabular-nums opacity-80">+{otherTasks.length}</span> : null}
+                                  <span className={cn('size-1.5 rounded-full', TONE_DOT[meta.tone])} aria-hidden="true" />
+                                </span>
                               </span>
                               <span className="w-full truncate text-xs opacity-80">{task ? taskTypeLabel(task.taskType) : meta.label}</span>
                               {task ? <span className={cn('absolute bottom-1.5 right-2 size-1.5 rounded-full', TONE_DOT[statusMeta('task', task.status).tone])} title={statusMeta('task', task.status).label} aria-hidden="true" /> : null}
@@ -266,6 +269,16 @@ export function HousekeepingDashboard({
                               {task ? <StatusPill kind="task" value={task.status} label={`${taskTypeLabel(task.taskType)} · ${statusMeta('task', task.status).label}`} /> : null}
                             </div>
                             {task?.assignedTo ? <p className="px-2 pb-2 text-xs text-muted-foreground">Assigned to {task.assignedTo.name}</p> : null}
+                            {otherTasks.length ? (
+                              <ul aria-label="Other open tasks" className="space-y-2 px-2 pb-2">
+                                {otherTasks.map((other) => (
+                                  <li key={other.id}>
+                                    <StatusPill kind="task" value={other.status} label={`${taskTypeLabel(other.taskType)} · ${statusMeta('task', other.status).label}`} />
+                                    <p className="text-xs text-muted-foreground">{other.assignedTo ? `Assigned to ${other.assignedTo.name}` : 'Unassigned'}</p>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
                             <DropdownMenuSeparator />
                             {onScheduleTask ? <>
                               <DropdownMenuItem onSelect={() => onScheduleTask(room.id, 'deep_clean')}><Sparkles aria-hidden="true" />Schedule deep clean</DropdownMenuItem>
