@@ -178,7 +178,11 @@ export function HousekeepingDashboard({
   const staffTasks = selectedStaff === 'all' ? tasks : tasks.filter((task) => task.assignedTo?.id === selectedStaff);
   const tasksByView = (status: string) => staffTasks.filter((task) => task.status === status).sort((a, b) => a.priority - b.priority);
   const visibleTasks = tasksByView(taskView);
-  const selectedStaffName = staff.find((member) => member.id === selectedStaff)?.name;
+  // The filter stays on when its person leaves the team list, so it must still be named or the queue would read as clear.
+  const filteredToUnlisted = selectedStaff !== 'all' && !staff.some((member) => member.id === selectedStaff);
+  const selectedStaffName = filteredToUnlisted
+    ? tasks.find((task) => task.assignedTo?.id === selectedStaff)?.assignedTo?.name || 'someone not on the team list'
+    : staff.find((member) => member.id === selectedStaff)?.name;
 
   const readyPercent = metrics.totalRooms > 0 ? Math.round((metrics.cleanRooms / metrics.totalRooms) * 100) : 0;
   const statusCount = (status: string) => floorRooms.filter((room) => room.status === status).length;
@@ -352,7 +356,7 @@ export function HousekeepingDashboard({
         {loading && !tasks.length ? (
           <WorkspaceEmpty compact icon={Sparkles} title="Refreshing tasks…" description="Checking the latest task queue." />
         ) : visibleTasks.length === 0 ? (
-          <WorkspaceEmpty compact icon={Sparkles} title={`No ${TASK_VIEWS.find((view) => view.value === taskView)?.label.toLowerCase()} tasks`} description={selectedStaffName ? `Nothing in this state for ${selectedStaffName}.` : 'The queue is clear for this state.'} />
+          <WorkspaceEmpty compact icon={Sparkles} title={`No ${TASK_VIEWS.find((view) => view.value === taskView)?.label.toLowerCase()} tasks`} description={selectedStaffName ? `Nothing in this state for ${selectedStaffName}.` : 'The queue is clear for this state.'} onClear={filteredToUnlisted ? () => onStaffChange?.('all') : undefined} />
         ) : (
           <ul className="divide-y">
             {visibleTasks.map((task) => (
