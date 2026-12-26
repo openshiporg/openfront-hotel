@@ -12,8 +12,11 @@ import { unwrapAction } from '@/features/platform/lib/actionOutcome';
 import { INSPECTION_CHECKLIST_NOTE, requiresInspectionChecklist } from '@/features/keystone/workforce/inspectionChecklist';
 
 type Task = { id: string; status: string; taskType: string; updatedAt?: string; room?: { roomNumber?: string }; assignedTo?: { id: string; name?: string } | null };
-type Pending = { taskId: string; status: string; options: { assignedToId: string | null; notes: string; idempotencyKey: string; expectedStatus: string; expectedUpdatedAt?: string } };
+/** `unconfirmed`: sent at least once without a clear answer, so the property may already have applied it. */
+type Pending = { taskId: string; status: string; unconfirmed?: true; options: { assignedToId: string | null; notes: string; idempotencyKey: string; expectedStatus: string; expectedUpdatedAt?: string } };
 const STORAGE_KEY = 'hotel-housekeeping-commands-v1';
+/** What the server action returns when it lost the answer itself (actionResult.ts), as opposed to a stated refusal. */
+const NO_ANSWER = /^(The )?request could not be completed/i;
 
 /**
  * Assignment, inspection and completion commands queued on this device and
@@ -73,9 +76,12 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
 
   /** False when this device refuses to store the list (full or blocked); the list shown then still matches what is stored. */
   function savePending(next: Pending[]) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { return false; }
+    if (!store(next)) return false;
     setPending(next);
     return true;
+  }
+  function store(next: Pending[]) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); return true; } catch { return false; }
   }
 
   function discard(item: Pending) {
@@ -97,10 +103,21 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
     try {
       for (const item of pending) {
         if (!item.options.expectedUpdatedAt) throw new Error('This saved update is out of date. Refresh tasks and enter it again.');
-        unwrapAction(await updateHousekeepingTaskAction(item.taskId, item.status, item.options));
+        // Recorded before sending, so closing the page mid-send cannot leave the update looking unsent.
+        const unconfirmed = remaining.map(candidate => candidate.options.idempotencyKey === item.options.idempotencyKey ? { ...candidate, unconfirmed: true as const } : candidate);
+        store(unconfirmed);
+        const result = await updateHousekeepingTaskAction(item.taskId, item.status, item.options).catch(() => null);
+        if (!result || (!result.ok && NO_ANSWER.test(result.message))) {
+          setPending(unconfirmed);
+          setFeedback({ tone: 'error', text: `No answer came back for ${taskLabel(item.taskId)}, so it may already have been applied. Refresh tasks to check. Sending it again will not apply it twice.` });
+          return;
+        }
+        // A stated refusal settles this attempt. An update left unconfirmed by an earlier one stays marked.
+        if (!result.ok) store(remaining);
+        unwrapAction(result);
         remaining = remaining.filter(candidate => candidate.options.idempotencyKey !== item.options.idempotencyKey);
         // The server recognises an update it has already applied, so sending the leftover copy again is safe.
-        if (!savePending(remaining)) { setFeedback({ tone: 'error', text: `The update for ${taskLabel(item.taskId)} was sent, but this device could not remove its saved copy, so it is still listed. Sending it again will not apply it twice.` }); return; }
+        if (!savePending(remaining)) { setPending(unconfirmed); setFeedback({ tone: 'error', text: `The update for ${taskLabel(item.taskId)} was sent, but this device could not remove its saved copy, so it is still listed. Sending it again will not apply it twice.` }); return; }
       }
       setFeedback({ tone: 'success', text: 'All saved updates were sent.' }); onRefresh();
     } catch (error) {
@@ -123,15 +140,17 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
     return [options.assignedToId ? `Assign to ${assignee?.name || 'staff member (name unavailable)'}` : 'Unassigned', options.notes].filter(Boolean).join(' · ');
   };
 
+  const unconfirmedCount = pending.filter(item => item.unconfirmed).length;
+
   return (
     <div className="space-y-5">
       {pending.length ? (
         <Callout
           tone="warning"
-          title={`${pending.length} update${pending.length === 1 ? '' : 's'} saved on this device only`}
+          title={`${pending.length} update${pending.length === 1 ? '' : 's'} saved on this device${unconfirmedCount ? '' : ' only'}`}
           action={<Button size="sm" disabled={busy} onClick={sync}><CloudUpload aria-hidden="true" />{busy ? 'Sending…' : 'Send now'}</Button>}
         >
-          Other staff cannot see these updates until you send them.
+          {unconfirmedCount ? `${unconfirmedCount} may already have been applied. Refresh tasks to check; discarding an update here does not undo it.` : 'Other staff cannot see these updates until you send them.'}
         </Callout>
       ) : null}
 
@@ -179,8 +198,9 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
                 <span className="text-muted-foreground" aria-hidden="true">→</span>
                 <StatusPill kind="task" value={item.status} />
                 <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{updateDetails(item)}</span>
+                {item.unconfirmed ? <StatusPill tone="warning" label="May already be applied" /> : null}
               </span>
-              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Discard update: ${taskLabel(item.taskId)} · ${humanize(item.status)} · ${updateDetails(item)}`} onClick={() => discard(item)}><Trash2 aria-hidden="true" />Discard</Button>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Discard update: ${taskLabel(item.taskId)} · ${humanize(item.status)} · ${updateDetails(item)}${item.unconfirmed ? ' · may already be applied' : ''}`} onClick={() => discard(item)}><Trash2 aria-hidden="true" />Discard</Button>
             </li>
           ))}
         </ul>
