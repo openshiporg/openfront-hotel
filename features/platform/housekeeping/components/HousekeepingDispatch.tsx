@@ -11,7 +11,7 @@ import { getHousekeepingStaffCapabilities, updateHousekeepingTaskAction } from '
 import { unwrapAction } from '@/features/platform/lib/actionOutcome';
 import { INSPECTION_CHECKLIST_NOTE, requiresInspectionChecklist } from '@/features/keystone/workforce/inspectionChecklist';
 
-type Task = { id: string; status: string; taskType: string; updatedAt?: string; room?: { roomNumber?: string }; assignedTo?: { id: string } | null };
+type Task = { id: string; status: string; taskType: string; updatedAt?: string; room?: { roomNumber?: string }; assignedTo?: { id: string; name?: string } | null };
 type Pending = { taskId: string; status: string; options: { assignedToId: string | null; notes: string; idempotencyKey: string; expectedStatus: string; expectedUpdatedAt?: string } };
 const STORAGE_KEY = 'hotel-housekeeping-commands-v1';
 
@@ -80,6 +80,9 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
     } finally { setBusy(false); }
   }
 
+  // The staff list can be loading, unavailable, or no longer include the assignee. Without an option of their own the
+  // picker would read "Unassigned" while still saving them.
+  const unlistedAssignee = selectedTask?.assignedTo && !dispatchStaff.some(person => person.id === currentAssigneeId) ? selectedTask.assignedTo : null;
   const openTasks = tasks.filter(task => task.status !== 'completed');
   const taskLabel = (id: string) => {
     const task = tasks.find(item => item.id === id);
@@ -108,6 +111,7 @@ export function HousekeepingDispatch({ tasks, staff, onRefresh }: { tasks: Task[
         <Field label="Assign to" htmlFor="dispatch-staff">
           <NativeSelect id="dispatch-staff" aria-label="Assigned housekeeping staff" value={staffId} onChange={event => setStaffId(event.target.value)}>
             <option value="">Unassigned</option>
+            {unlistedAssignee ? <option value={unlistedAssignee.id}>{unlistedAssignee.name || 'Name unavailable'} (current assignee)</option> : null}
             {dispatchStaff.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
           </NativeSelect>
         </Field>
