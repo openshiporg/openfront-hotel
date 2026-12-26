@@ -222,7 +222,9 @@ export function HousekeepingDashboard({
               ]}
             />
           </div>
-          {roomsByFloor.length === 0 ? (
+          {loading && !rooms.length ? (
+            <WorkspaceEmpty compact title="Refreshing rooms…" description="Checking the latest room status." />
+          ) : roomsByFloor.length === 0 ? (
             <WorkspaceEmpty
               compact
               title={rooms.length ? 'No rooms match this view' : 'No rooms configured'}
@@ -312,6 +314,8 @@ export function HousekeepingDashboard({
                 );
               })}
             </ul>
+          ) : loading ? (
+            <WorkspaceEmpty compact icon={UserRound} title="Refreshing housekeeping staff…" description="Checking the team roster." />
           ) : (
             <WorkspaceEmpty compact icon={UserRound} title="No housekeeping staff" description="People with housekeeping roles appear here." />
           )}
@@ -332,7 +336,9 @@ export function HousekeepingDashboard({
             tabs={TASK_VIEWS.map((view) => ({ value: view.value, label: view.label, count: tasksByView(view.value).length }))}
           />
         </div>
-        {visibleTasks.length === 0 ? (
+        {loading && !tasks.length ? (
+          <WorkspaceEmpty compact icon={Sparkles} title="Refreshing tasks…" description="Checking the latest task queue." />
+        ) : visibleTasks.length === 0 ? (
           <WorkspaceEmpty compact icon={Sparkles} title={`No ${TASK_VIEWS.find((view) => view.value === taskView)?.label.toLowerCase()} tasks`} description={selectedStaffName ? `Nothing in this state for ${selectedStaffName}.` : 'The queue is clear for this state.'} />
         ) : (
           <ul className="divide-y">
