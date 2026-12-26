@@ -79,6 +79,13 @@ function initialCalendarRange() {
   return { start, end: new Date(start.getTime() + 14 * 86_400_000) };
 }
 
+/** A real calendar day from the address, or null. */
+function linkedDay(value: string | null | undefined) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null;
+}
+
 export function ReservationsPage() {
   const searchParams = useSearchParams();
   const [loading, setLoading] = React.useState(true);
@@ -213,6 +220,7 @@ export function ReservationsPage() {
         onStatusChange={handleStatusChange}
         onCancel={handleCancel}
         initialSearch={searchParams?.get('search') || ''}
+        initialDate={linkedDay(searchParams?.get('date'))}
       />
     </PlatformPage>
   );

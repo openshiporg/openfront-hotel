@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRightLeft,
+  CalendarDays,
   Check,
   ClipboardList,
   DoorOpen,
@@ -109,7 +110,7 @@ interface FrontDeskProps {
   ) => Promise<void> | void;
 }
 
-type View = 'arrivals' | 'in_house' | 'departures' | 'requests';
+type View = 'arrivals' | 'not_arrived' | 'in_house' | 'departures' | 'requests';
 type Resolution = { checkInDate: string; checkOutDate: string; staffNote: string };
 
 export function FrontDesk({
@@ -148,6 +149,10 @@ export function FrontDesk({
     utcDayKey(reservation.checkInDate) === today &&
     !['cancelled', 'cancellation_pending', 'no_show', 'checked_out'].includes(reservation.status)
   );
+  // Due before the business date and never checked in. They are in no other queue; this one only shows them.
+  const notArrived = filteredReservations.filter((reservation) =>
+    utcDayKey(reservation.checkInDate) < today && ['pending', 'confirmed'].includes(reservation.status)
+  );
   const departures = filteredReservations.filter((reservation) =>
     utcDayKey(reservation.checkOutDate) === today && reservation.status === 'checked_in'
   );
@@ -160,7 +165,7 @@ export function FrontDesk({
     return reservation.status === 'checked_in' && checkIn <= today && checkOut > today;
   });
 
-  const lists: Record<View, FrontDeskReservation[]> = { arrivals, in_house: inHouse, departures, requests: modificationRequests };
+  const lists: Record<View, FrontDeskReservation[]> = { arrivals, not_arrived: notArrived, in_house: inHouse, departures, requests: modificationRequests };
   const visible = lists[view];
   const arrivalsAwaitingRoom = arrivals.filter((reservation) => !reservation.roomNumber && reservation.status !== 'checked_in').length;
   const departuresWithBalance = departures.filter((reservation) => Number(reservation.balanceDue || 0) > 0).length;
@@ -235,6 +240,7 @@ export function FrontDesk({
 
   const emptyCopy: Record<View, { title: string; description: string }> = {
     arrivals: { title: 'No arrivals for this business date', description: 'Reservations arriving today appear here once confirmed or pending.' },
+    not_arrived: { title: 'No missed arrivals this week', description: 'Pending or confirmed stays from the last 7 days that are past their arrival date appear here.' },
     in_house: { title: 'No guests in house', description: 'Checked-in stays that continue past today appear here.' },
     departures: { title: 'No departures due today', description: 'Checked-in guests scheduled to leave today appear here.' },
     requests: { title: 'No change requests waiting', description: 'Guest date-change requests that need a staff decision appear here.' },
@@ -275,6 +281,7 @@ export function FrontDesk({
             onChange={(next) => setView(next as View)}
             tabs={[
               { value: 'arrivals', label: 'Arrivals', count: arrivals.length },
+              { value: 'not_arrived', label: 'Not arrived', count: notArrived.length, tone: notArrived.length ? 'warning' : undefined },
               { value: 'in_house', label: 'In house', count: inHouse.length },
               { value: 'departures', label: 'Departures', count: departures.length },
               { value: 'requests', label: 'Change requests', count: modificationRequests.length, tone: modificationRequests.length ? 'accent' : undefined },
@@ -313,7 +320,7 @@ export function FrontDesk({
                 reservation={reservation}
                 view={view}
                 pending={pending}
-                roomControl={onAssignRoom && !reservation.roomNumber && view !== 'departures' ? roomAssigner(reservation, true) : null}
+                roomControl={onAssignRoom && !reservation.roomNumber && view !== 'departures' && view !== 'not_arrived' ? roomAssigner(reservation, true) : null}
                 onStatusChange={handleStatusChange}
                 onCancel={view === 'arrivals' && onCancel ? () => run(`${reservation.id}:cancel`, () => onCancel(reservation.id)) : undefined}
                 onOpenFolio={canTakePayment ? () => openFolio(reservation.id) : undefined}
@@ -325,7 +332,7 @@ export function FrontDesk({
         {visible.length ? (
           <PanelToolbar className="border-b-0 border-t bg-muted/20 py-2.5">
             <p className="text-xs text-muted-foreground">
-              Showing {pluralize(visible.length, 'reservation')} for business date {today}. Open <span className="font-medium text-foreground">Manage stay</span> for keys, occupants, service cases, loyalty and relocation.
+              {view === 'not_arrived' ? <>Showing {pluralize(visible.length, 'reservation')} due before business date {today} and not checked in.</> : <>Showing {pluralize(visible.length, 'reservation')} for business date {today}. Open <span className="font-medium text-foreground">Manage stay</span> for keys, occupants, service cases, loyalty and relocation.</>}
             </p>
           </PanelToolbar>
         ) : null}
@@ -505,6 +512,11 @@ function QueueRow({
 
         {/* Natural width: a fixed width let "Check out" spill over the balance column. */}
         <div className="flex shrink-0 items-center justify-end gap-1.5 pl-11 xl:min-w-[13.5rem] xl:pl-0">
+          {view === 'not_arrived' ? (
+            <Button size="sm" variant="outline" asChild>
+              <Link href={`/dashboard/platform/reservations?${new URLSearchParams({ search: reservation.confirmationNumber, date: utcDayKey(reservation.checkInDate) })}`} aria-label={`Open ${reservation.guestName} in calendar`}><CalendarDays aria-hidden="true" />Open in calendar</Link>
+            </Button>
+          ) : <>
           {primary}
           <Button size="sm" variant="ghost" onClick={onOpenWorkspace}><PanelRightOpen aria-hidden="true" />Manage</Button>
           <DropdownMenu>
@@ -527,6 +539,7 @@ function QueueRow({
               ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
+          </>}
         </div>
       </div>
     </li>

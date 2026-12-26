@@ -74,6 +74,8 @@ interface ReservationCalendarProps {
   onCancel?: (bookingId: string) => Promise<void> | void;
   /** Pre-fills the guest/confirmation/room search, e.g. from a guest profile deep link. */
   initialSearch?: string;
+  /** First day shown, as YYYY-MM-DD. Without it the calendar opens on the business date. */
+  initialDate?: string | null;
   /** The property's open business date; "Today" follows it rather than the UTC calendar. */
   businessDate?: string | null;
   /** Property time zone name for the legend, e.g. "Eastern Time". */
@@ -195,11 +197,13 @@ export function ReservationCalendar({
   onStatusChange,
   onCancel,
   initialSearch = '',
+  initialDate = null,
   businessDate = null,
   timeZoneLabel = 'UTC',
 }: ReservationCalendarProps) {
-  const [viewStart, setViewStart] = React.useState<Date>(utcStartOfDay());
-  const followedBusinessDate = React.useRef(false);
+  const [viewStart, setViewStart] = React.useState<Date>(() => utcStartOfDay(initialDate || new Date()));
+  // A link that names a day opens on it; otherwise the calendar follows the business date once.
+  const followedBusinessDate = React.useRef(Boolean(initialDate));
   React.useEffect(() => {
     if (!businessDate || followedBusinessDate.current) return;
     followedBusinessDate.current = true;
