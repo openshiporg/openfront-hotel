@@ -12,6 +12,8 @@ import { parseRoomingCsv } from '../lib/roomingCsv';
 
 type Allocation = { id: string; roomsHeld: number; roomsPickedUp: number; roomType: { name: string } };
 type RoomingRow = ReturnType<typeof parseRoomingCsv>[number];
+/** What staff have entered for one group. The page keeps it, so opening another group does not lose it. */
+export type RoomingDraft = { csv: string; allocationId?: string };
 
 // Header row only: a template is a starting point, never a reservation to submit.
 const TEMPLATE_HEADER = 'rowId,guestName,guestEmail,numberOfGuests,guestPhone,specialRequests';
@@ -25,15 +27,34 @@ export function RoomingListImport({
   groupId,
   allocations,
   disabled,
+  draft,
+  onDraft,
   onImport,
 }: {
   groupId: string;
   allocations: Allocation[];
   disabled: boolean;
+  draft: RoomingDraft;
+  onDraft: (change: Partial<RoomingDraft>) => void;
   onImport: (allocationId: string, rows: RoomingRow[], csv: string) => void;
 }) {
-  const [csv, setCsv] = React.useState('');
-  const [allocationId, setAllocationId] = React.useState(allocations[0]?.id || '');
+  const { csv } = draft;
+  const allocationId = draft.allocationId || allocations[0]?.id || '';
+  const [reading, setReading] = React.useState(false);
+  const [fileError, setFileError] = React.useState(false);
+  // The last file chosen or text typed wins; a slower earlier file must not replace it.
+  const latestInput = React.useRef(0);
+  const setCsv = (text: string) => { latestInput.current += 1; setReading(false); setFileError(false); onDraft({ csv: text }); };
+  const readFile = async (file: File) => {
+    const input = ++latestInput.current;
+    setReading(true); setFileError(false);
+    try {
+      const text = await file.text();
+      if (input === latestInput.current) setCsv(text);
+    } catch {
+      if (input === latestInput.current) { setReading(false); setFileError(true); }
+    }
+  };
   const allocation = allocations.find((item) => item.id === allocationId);
   const remaining = allocation ? Math.max(0, allocation.roomsHeld - allocation.roomsPickedUp) : 0;
 
@@ -56,12 +77,12 @@ export function RoomingListImport({
 
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="Pick up from" htmlFor={`rooming-allocation-${groupId}`} hint={allocation ? `${pluralize(remaining, 'room')} still held for pickup.` : undefined}>
-          <NativeSelect id={`rooming-allocation-${groupId}`} value={allocationId} onChange={(event) => setAllocationId(event.target.value)} disabled={allocations.length < 2}>
+          <NativeSelect id={`rooming-allocation-${groupId}`} value={allocationId} onChange={(event) => onDraft({ allocationId: event.target.value })} disabled={allocations.length < 2}>
             {allocations.map((item) => <option key={item.id} value={item.id}>{item.roomType.name} · {item.roomsPickedUp}/{item.roomsHeld} picked up</option>)}
           </NativeSelect>
         </Field>
         <Field label="CSV file" htmlFor={`rooming-file-${groupId}`} optional hint="Replaces the text below.">
-          <FieldInput id={`rooming-file-${groupId}`} type="file" accept=".csv,text/csv" className="text-sm file:mr-3 file:text-sm file:font-medium" onChange={async (event) => { const file = event.target.files?.[0]; if (file) setCsv(await file.text()); }} />
+          <FieldInput id={`rooming-file-${groupId}`} type="file" accept=".csv,text/csv" className="text-sm file:mr-3 file:text-sm file:font-medium" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readFile(file); }} />
         </Field>
       </div>
 
@@ -70,6 +91,7 @@ export function RoomingListImport({
       </Field>
       {!csv.trim() ? <Button type="button" size="sm" variant="ghost" onClick={() => setCsv(`${TEMPLATE_HEADER}\n`)}>Start with the column headings</Button> : null}
 
+      {fileError ? <Callout tone="danger" title="The file could not be read">The text above is unchanged. Choose the file again.</Callout> : null}
       {parsed.error ? (
         <Callout tone="danger" title="This list can't be imported yet">{parsed.error}</Callout>
       ) : parsed.rows.length ? (
@@ -98,7 +120,7 @@ export function RoomingListImport({
         </div>
       ) : null}
 
-      <Button size="sm" disabled={disabled || !allocationId || !parsed.rows.length || Boolean(parsed.error)} onClick={() => onImport(allocationId, parsed.rows, csv)}>
+      <Button size="sm" disabled={disabled || reading || !allocationId || !parsed.rows.length || Boolean(parsed.error)} onClick={() => onImport(allocationId, parsed.rows, csv)}>
         <Users aria-hidden="true" />Create {parsed.rows.length ? pluralize(parsed.rows.length, 'reservation') : 'reservations'} from held rooms
       </Button>
     </div>

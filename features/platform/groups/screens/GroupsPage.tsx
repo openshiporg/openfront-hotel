@@ -11,13 +11,13 @@ import { PlatformPage } from '@/features/platform/components/PlatformPage';
 import { Meter, StatStrip } from '@/features/platform/components/Stats';
 import { StatusPill, Tag } from '@/features/platform/components/StatusPill';
 import { Callout, Disclosure, Panel, SectionLabel } from '@/features/platform/components/Surface';
-import { WorkspaceEmpty, WorkspaceLoading } from '@/features/platform/components/WorkspaceControls';
+import { WorkspaceEmpty, WorkspaceError, WorkspaceLoading } from '@/features/platform/components/WorkspaceControls';
 import { formatDateTime, formatStayRange, nightsBetween, pluralize } from '@/features/platform/lib/format';
 import { statusMeta } from '@/features/platform/lib/status';
 import { closeGroupMasterFolio, createGroupBlock, createGroupRoomingList, getGroupWorkspace, updateGroupStatus } from '../actions';
 import GroupRecontract from '../components/GroupRecontract';
-import { RoomingListImport } from '../components/RoomingListImport';
-import { unwrapAction, type ActionResult } from '@/features/platform/lib/actionOutcome';
+import { RoomingListImport, type RoomingDraft } from '../components/RoomingListImport';
+import type { ActionResult } from '@/features/platform/lib/actionOutcome';
 
 const GROUP_STATUSES = ['tentative', 'definite', 'released', 'completed', 'cancelled'] as const;
 
@@ -26,37 +26,74 @@ type Group = { id: string; name: string; blockCode: string; status: string; arri
 
 export default function GroupsPage() {
   const [workspace, setWorkspace] = React.useState<{ groupsEnabled: boolean; hasMore?: boolean; nextCursor?: string; groups: Group[]; roomTypes: Array<{ id: string; name: string; ratePlans: Array<{ id: string; name: string }> }> }>({ groupsEnabled: false, groups: [], roomTypes: [] });
-  const [loaded, setLoaded] = React.useState(false);
+  // The page the groups on hand belong to; null until one has been read.
+  const [readPage, setReadPage] = React.useState<{ cursor?: string } | null>(null);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [cursor, setCursor] = React.useState<string | undefined>();
   const [form, setForm] = React.useState({ name: '', arrivalDate: '', departureDate: '', releaseDate: '', contactName: '', contactEmail: '', billingType: 'guest_pays', roomTypeId: '', ratePlanId: '', roomsHeld: 1, rateDollars: '' });
   const [selectedGroup, setSelectedGroup] = React.useState('');
+  const [drafts, setDrafts] = React.useState<Record<string, RoomingDraft>>({});
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [feedback, setFeedback] = React.useState<Feedback>(null);
   const [busy, setBusy] = React.useState(false);
 
+  // Reads the page on screen now, and only the latest read counts: an action started on another page must not bring that page back.
+  const cursorRef = React.useRef(cursor);
+  cursorRef.current = cursor;
+  const latestRequest = React.useRef(0);
   const refresh = React.useCallback(async () => {
-    try { setWorkspace(await getGroupWorkspace(cursor)); }
-    catch (error) { setFeedback({ tone: 'error', text: error instanceof Error ? error.message : 'Unable to load group workspace.' }); }
-    finally { setLoaded(true); }
-  }, [cursor]);
-  React.useEffect(() => { refresh(); }, [refresh]);
+    const request = ++latestRequest.current, page = cursorRef.current;
+    try {
+      const next = await getGroupWorkspace(page);
+      if (request !== latestRequest.current) return;
+      setWorkspace(next); setReadPage({ cursor: page }); setLoadError(null);
+    } catch (error) {
+      if (request === latestRequest.current) setLoadError(error instanceof Error ? error.message : 'Unable to load group workspace.');
+    }
+  }, []);
+  React.useEffect(() => { refresh(); }, [refresh, cursor]);
+  const loaded = readPage !== null;
+  // A failed read of a page that is not the one on hand: there is nothing to show for it.
+  const unread = Boolean(loadError) && (!readPage || readPage.cursor !== cursor);
+  const groups = unread ? [] : workspace.groups;
+  const updateDraft = (groupId: string, change: Partial<RoomingDraft>) => setDrafts(current => ({ ...current, [groupId]: { ...(current[groupId] || { csv: '' }), ...change } }));
 
-  async function perform(intent: string, operation: (key: string) => Promise<ActionResult<unknown>>) {
+  /** Runs one operation for the named group and says how it ended; true only when it was saved. */
+  async function perform(label: string, intent: string, operation: (key: string) => Promise<ActionResult<unknown>>) {
     setBusy(true); setFeedback(null);
-    try { const attempt = await operationAttempt('group', intent); unwrapAction(await operation(attempt.key)); attempt.complete(); await refresh(); setFeedback({ tone: 'success', text: 'Group operation saved.' }); }
-    catch (error) { setFeedback({ tone: 'error', text: error instanceof Error ? error.message : 'Group operation was not saved. Retry the same request.' }); }
-    finally { setBusy(false); }
+    let sent = false;
+    try {
+      const attempt = await operationAttempt('group', intent);
+      sent = true;
+      const result = await operation(attempt.key);
+      if (result.ok) attempt.complete();
+      // Also after a refusal: the group has often changed since it was read.
+      await refresh();
+      setFeedback(result.ok ? { tone: 'success', text: `${label}: saved.` } : { tone: 'error', text: `${label}: ${result.message}` });
+      return result.ok;
+    } catch (error) {
+      if (sent) await refresh();
+      setFeedback({ tone: 'error', text: sent ? `${label}: no answer came back, so it may have been saved. Check it before trying again.` : error instanceof Error ? error.message : 'Group operation was not saved. Retry the same request.' });
+      return false;
+    } finally { setBusy(false); }
+  }
+  async function importRooms(group: Group, allocationId: string, rows: unknown[], csv: string) {
+    const saved = await perform(`${group.name} rooming list`, `rooming:${group.id}:${allocationId}:${csv}`, key => createGroupRoomingList(group.id, allocationId, rows, key));
+    // These rooms exist now. Text entered since then is a new list and stays.
+    if (saved) setDrafts(current => current[group.id]?.csv === csv ? { ...current, [group.id]: { ...current[group.id], csv: '' } } : current);
   }
   function create() {
     const data = { ...form, arrivalDate: `${form.arrivalDate}T00:00:00.000Z`, departureDate: `${form.departureDate}T00:00:00.000Z`, releaseDate: form.releaseDate ? new Date(form.releaseDate).toISOString() : undefined, ratePlanId: form.ratePlanId || undefined, rateMinor: Math.round(Number(form.rateDollars) * 100), currencyCode: 'USD' };
-    perform(JSON.stringify(data), key => createGroupBlock({ ...data, idempotencyKey: key }));
+    perform(form.name, JSON.stringify(data), key => createGroupBlock({ ...data, idempotencyKey: key }));
   }
 
   const roomType = workspace.roomTypes.find(type => type.id === form.roomTypeId);
   const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value / 100);
-  const held = workspace.groups.reduce((sum, group) => sum + group.allocations.reduce((inner, allocation) => inner + allocation.roomsHeld, 0), 0);
-  const pickedUp = workspace.groups.reduce((sum, group) => sum + group.allocations.reduce((inner, allocation) => inner + allocation.roomsPickedUp, 0), 0);
-  const visibleGroups = statusFilter === 'all' ? workspace.groups : workspace.groups.filter(group => group.status === statusFilter);
+  const held = groups.reduce((sum, group) => sum + group.allocations.reduce((inner, allocation) => inner + allocation.roomsHeld, 0), 0);
+  const pickedUp = groups.reduce((sum, group) => sum + group.allocations.reduce((inner, allocation) => inner + allocation.roomsPickedUp, 0), 0);
+  const visibleGroups = statusFilter === 'all' ? groups : groups.filter(group => group.status === statusFilter);
+  // Nothing read is not zero.
+  const stat = (value: React.ReactNode) => unread ? '—' : value;
   const confirmThen = (message: string, run: () => void) => { if (window.confirm(message)) run(); };
   const canCreate = workspace.groupsEnabled && form.name && form.roomTypeId && form.ratePlanId && form.arrivalDate && form.departureDate && form.rateDollars;
 
@@ -72,16 +109,17 @@ export default function GroupsPage() {
       ) : null}
 
       <StatStrip
-        loading={!loaded}
+        loading={!loaded && !loadError}
         items={[
-          { label: 'Blocks', value: workspace.groups.length, hint: workspace.hasMore ? 'More on older pages' : 'On this page' },
-          { label: 'Tentative', value: workspace.groups.filter(group => group.status === 'tentative').length, tone: 'warning', hint: 'Awaiting contract' },
-          { label: 'Definite', value: workspace.groups.filter(group => group.status === 'definite').length, tone: 'success', hint: 'Contract confirmed' },
-          { label: 'Rooms picked up', value: `${pickedUp} / ${held}`, tone: 'info', hint: held ? `${Math.round((pickedUp / held) * 100)}% of held rooms` : 'No rooms held' },
+          { label: 'Blocks', value: stat(groups.length), hint: unread ? 'Not loaded' : workspace.hasMore ? 'More on older pages' : 'On this page' },
+          { label: 'Tentative', value: stat(groups.filter(group => group.status === 'tentative').length), tone: 'warning', hint: 'Awaiting contract' },
+          { label: 'Definite', value: stat(groups.filter(group => group.status === 'definite').length), tone: 'success', hint: 'Contract confirmed' },
+          { label: 'Rooms picked up', value: stat(`${pickedUp} / ${held}`), tone: 'info', hint: held ? `${Math.round((pickedUp / held) * 100)}% of held rooms` : unread ? 'Not loaded' : 'No rooms held' },
         ]}
       />
 
       <ActionMessage feedback={feedback} />
+      {loadError ? <WorkspaceError title={unread ? 'Group blocks could not be loaded' : 'These group blocks may be out of date'} message={loadError} onRetry={() => void refresh()} /> : null}
 
       <Disclosure title="Create a negotiated group block" description="Rate, cancellation and meal terms, taxes and fees are frozen when the block is created." icon={Plus}>
         <div className="space-y-6">
@@ -126,7 +164,7 @@ export default function GroupsPage() {
         </div>
       </Disclosure>
 
-      {!loaded ? <WorkspaceLoading label="Loading group blocks" rows={3} /> : workspace.groups.length === 0 ? (
+      {unread ? null : !loaded ? <WorkspaceLoading label="Loading group blocks" rows={3} /> : groups.length === 0 ? (
         <Panel><WorkspaceEmpty icon={Blocks} title="No group blocks" description={workspace.groupsEnabled ? 'Create a negotiated block above to hold room nights for a group.' : 'Enable group operations in property settings to create blocks.'} /></Panel>
       ) : (
         <div className="space-y-4">
@@ -135,7 +173,7 @@ export default function GroupsPage() {
               label="Filter group blocks by status"
               value={statusFilter}
               onChange={setStatusFilter}
-              tabs={[{ value: 'all', label: 'All blocks', count: workspace.groups.length }, ...GROUP_STATUSES.map(value => ({ value, label: statusMeta('group', value).label, count: workspace.groups.filter(group => group.status === value).length, tone: statusMeta('group', value).tone }))]}
+              tabs={[{ value: 'all', label: 'All blocks', count: groups.length }, ...GROUP_STATUSES.map(value => ({ value, label: statusMeta('group', value).label, count: groups.filter(group => group.status === value).length, tone: statusMeta('group', value).tone }))]}
             />
           </div>
           {visibleGroups.length === 0 ? (
@@ -160,12 +198,12 @@ export default function GroupsPage() {
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
-                    {group.status === 'tentative' ? <Button size="sm" disabled={busy || !workspace.groupsEnabled} onClick={() => perform(`definite:${group.id}`, key => updateGroupStatus(group.id, 'definite', key))}><CheckCircle2 aria-hidden="true" />Confirm block</Button> : null}
+                    {group.status === 'tentative' ? <Button size="sm" disabled={busy || !workspace.groupsEnabled} onClick={() => perform(group.name, `definite:${group.id}`, key => updateGroupStatus(group.id, 'definite', key))}><CheckCircle2 aria-hidden="true" />Confirm block</Button> : null}
                     {editable ? (
                       <>
                         <Button size="sm" variant="outline" onClick={() => setSelectedGroup(selectedGroup === group.id ? '' : group.id)}><FileUp aria-hidden="true" />{selectedGroup === group.id ? 'Hide rooming list' : 'Import rooming list'}</Button>
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => confirmThen(`Release unused rooms held for ${group.name} back to general inventory?`, () => perform(`release:${group.id}`, key => updateGroupStatus(group.id, 'released', key)))}><PackageOpen aria-hidden="true" />Release unused</Button>
-                        <Button size="sm" variant="ghost" className="text-rose-700 dark:text-rose-400" disabled={busy} onClick={() => confirmThen(`Cancel the ${group.name} block? Only blocks with no picked-up reservations can be cancelled.`, () => perform(`cancel:${group.id}`, key => updateGroupStatus(group.id, 'cancelled', key)))}><XCircle aria-hidden="true" />Cancel empty block</Button>
+                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => confirmThen(`Release unused rooms held for ${group.name} back to general inventory?`, () => perform(group.name, `release:${group.id}`, key => updateGroupStatus(group.id, 'released', key)))}><PackageOpen aria-hidden="true" />Release unused</Button>
+                        <Button size="sm" variant="ghost" className="text-rose-700 dark:text-rose-400" disabled={busy} onClick={() => confirmThen(`Cancel the ${group.name} block? Only blocks with no picked-up reservations can be cancelled.`, () => perform(group.name, `cancel:${group.id}`, key => updateGroupStatus(group.id, 'cancelled', key)))}><XCircle aria-hidden="true" />Cancel empty block</Button>
                       </>
                     ) : null}
                   </div>
@@ -185,12 +223,14 @@ export default function GroupsPage() {
                     ))}
                   </div>
 
-                  {selectedGroup === group.id ? (
+                  {editable && selectedGroup === group.id ? (
                     <RoomingListImport
                       groupId={group.id}
                       allocations={group.allocations}
                       disabled={busy || !workspace.groupsEnabled}
-                      onImport={(allocationId, rows, csv) => perform(`rooming:${group.id}:${allocationId}:${csv}`, key => createGroupRoomingList(group.id, allocationId, rows, key))}
+                      draft={drafts[group.id] || { csv: '' }}
+                      onDraft={change => updateDraft(group.id, change)}
+                      onImport={(allocationId, rows, csv) => void importRooms(group, allocationId, rows, csv)}
                     />
                   ) : null}
 
@@ -216,7 +256,7 @@ export default function GroupsPage() {
                         <p className="flex flex-wrap items-center gap-2 font-medium"><ReceiptText className="size-4 text-muted-foreground" aria-hidden="true" />Master folio <span className="font-mono text-xs">{group.masterFolio.folioNumber}</span><StatusPill kind="folio" value={group.masterFolio.status} /></p>
                         <p className="text-xs text-muted-foreground">Posted balance <span className="font-medium tabular-nums text-foreground">{money(masterBalance)}</span>. Postings accumulate as service nights are audited. Record group payment from a member&apos;s folio, or transfer to an approved <Link className="underline underline-offset-2" href="/dashboard/platform/receivables">receivable account</Link>.</p>
                       </div>
-                      <Button size="sm" variant="outline" disabled={busy || group.masterFolio.status !== 'open'} onClick={() => perform(`close:${group.id}`, key => closeGroupMasterFolio(group.id, key))}><Lock aria-hidden="true" />Close settled master folio</Button>
+                      <Button size="sm" variant="outline" disabled={busy || group.masterFolio.status !== 'open'} onClick={() => perform(`${group.name} master folio`, `close:${group.id}`, key => closeGroupMasterFolio(group.id, key))}><Lock aria-hidden="true" />Close settled master folio</Button>
                     </div>
                   ) : null}
                 </div>
@@ -229,7 +269,7 @@ export default function GroupsPage() {
       {cursor || workspace.hasMore ? (
         <div className="flex items-center justify-between gap-2">
           <Button variant="ghost" size="sm" disabled={!cursor} onClick={() => setCursor(undefined)}><ChevronLeft aria-hidden="true" />Newest groups</Button>
-          <Button variant="ghost" size="sm" disabled={!workspace.hasMore} onClick={() => setCursor(workspace.nextCursor)}>Older groups<ChevronRight aria-hidden="true" /></Button>
+          <Button variant="ghost" size="sm" disabled={unread || !workspace.hasMore} onClick={() => setCursor(workspace.nextCursor)}>Older groups<ChevronRight aria-hidden="true" /></Button>
         </div>
       ) : null}
     </PlatformPage>
