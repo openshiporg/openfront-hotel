@@ -17,6 +17,9 @@ type Pending = { taskId: string; status: string; unconfirmed?: true; options: { 
 const STORAGE_KEY = 'hotel-housekeeping-commands-v1';
 /** What the server action returns when it lost the answer itself (actionResult.ts), as opposed to a stated refusal. */
 const NO_ANSWER = /^(The )?request could not be completed/i;
+const TOO_OLD = 'This saved update is out of date. Refresh tasks and enter it again.';
+/** The task changed after the update was saved (housekeepingTasks.ts). The saved version never changes, so neither does the refusal. */
+const CONFLICT = /resolve the offline update conflict/i;
 
 /**
  * Assignment, inspection and completion commands queued on this device and
@@ -29,6 +32,8 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
   const [inspected, setInspected] = React.useState(false);
   const [feedback, setFeedback] = React.useState<Feedback>(null);
   const [busy, setBusy] = React.useState(false);
+  // The saved update that stopped the last send, by its own key: a room can have several. Kept for display only.
+  const [refused, setRefused] = React.useState<{ key: string; reason: string; feedback: Feedback } | null>(null);
   const [loadedStaff, setLoadedStaff] = React.useState<typeof staff | null>(null);
   const [staffRead, setStaffRead] = React.useState<'loading' | 'failed' | 'retrying' | 'done'>('loading');
   // Until the staff request succeeds, use the staff the page loaded with its tasks; both follow the same eligibility.
@@ -99,10 +104,10 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
   }
 
   async function sync() {
-    setBusy(true); let remaining = [...pending];
+    setBusy(true); setRefused(null); let remaining = [...pending];
     try {
       for (const item of pending) {
-        if (!item.options.expectedUpdatedAt) throw new Error('This saved update is out of date. Refresh tasks and enter it again.');
+        if (!item.options.expectedUpdatedAt) throw new Error(TOO_OLD);
         // Recorded before sending, so closing the page mid-send cannot leave the update looking unsent.
         const unconfirmed = remaining.map(candidate => candidate.options.idempotencyKey === item.options.idempotencyKey ? { ...candidate, unconfirmed: true as const } : candidate);
         store(unconfirmed);
@@ -121,7 +126,11 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
       }
       setFeedback({ tone: 'success', text: 'All saved updates were sent.' }); onRefresh();
     } catch (error) {
-      setFeedback({ tone: 'error', text: `${error instanceof Error ? error.message : 'Sending failed.'} The remaining updates stay on this device. Refresh tasks, then try again.` });
+      const reason = error instanceof Error ? error.message : 'Sending failed.';
+      // Updates are sent from the top and accepted ones removed, so the first one left is the one that stopped here.
+      const message: Feedback = { tone: 'error', text: `${reason} The remaining updates stay on this device.` };
+      if (remaining.length) setRefused({ key: remaining[0].options.idempotencyKey, reason, feedback: message });
+      setFeedback(message);
     } finally { setBusy(false); }
   }
 
@@ -143,6 +152,15 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
     return [options.assignedToId ? `Assign to ${assignee?.name || 'staff member (name unavailable)'}` : 'Unassigned', options.notes].filter(Boolean).join(' · ');
   };
 
+  const untriedText = (count: number) => count ? `${count} later update${count === 1 ? ' has' : 's have'} not been tried. ` : '';
+  const refusedMark = refused?.reason === TOO_OLD ? 'Too old to send' : 'Refused when last sent';
+  const refusedAdvice = refused?.reason === TOO_OLD || CONFLICT.test(refused?.reason ?? '')
+    ? 'Sending this saved copy again cannot succeed. Refresh tasks and review the task first. Then discard this copy, and enter the update again if it is still needed.'
+    : 'Refresh tasks and review the task and the reason before sending again. Discard this copy only if it is no longer needed.';
+  // Built from the list as it is now, so the message never points to a row that has been discarded.
+  const refusedIndex = pending.findIndex(item => item.options.idempotencyKey === refused?.key);
+  const shownFeedback = !feedback || feedback !== refused?.feedback ? feedback : refusedIndex < 0 ? null
+    : { ...feedback, text: `${feedback.text} Sending stopped at ${taskLabel(pending[refusedIndex].taskId)}. ${untriedText(pending.length - refusedIndex - 1)}What to do is shown on its row below.` };
   const unconfirmedCount = pending.filter(item => item.unconfirmed).length;
 
   return (
@@ -189,11 +207,11 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
         <Button type="button" size="sm" disabled={busy || !pending.length} onClick={sync}><CloudUpload aria-hidden="true" />Send {pending.length} saved</Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { if (staffRead === 'failed') retryStaff(); onRefresh(); }}><RefreshCw aria-hidden="true" />Refresh tasks</Button>
       </div>
-      <ActionMessage feedback={feedback} />
+      <ActionMessage feedback={shownFeedback} />
 
       {pending.length ? (
         <ul className="divide-y rounded-lg border">
-          {pending.map(item => (
+          {pending.map((item, index) => (
             <li key={item.options.idempotencyKey} className="flex flex-col gap-2 px-3 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
               <span className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{taskLabel(item.taskId)}</span>
@@ -202,8 +220,12 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
                 <StatusPill kind="task" value={item.status} />
                 <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{updateDetails(item)}</span>
                 {item.unconfirmed ? <StatusPill tone="warning" label="May already be applied" /> : null}
+                {item.options.idempotencyKey === refused?.key ? <>
+                  <StatusPill tone="danger" label={refusedMark} />
+                  <span className="basis-full text-muted-foreground">{`${refused.reason === TOO_OLD ? '' : `Reason: ${refused.reason} `}${refusedAdvice} ${untriedText(pending.length - index - 1)}`.trim()}</span>
+                </> : null}
               </span>
-              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Discard update: ${taskLabel(item.taskId)} · ${humanize(item.status)} · ${updateDetails(item)}${item.unconfirmed ? ' · may already be applied' : ''}`} onClick={() => discard(item)}><Trash2 aria-hidden="true" />Discard</Button>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Discard update: ${taskLabel(item.taskId)} · ${humanize(item.status)} · ${updateDetails(item)}${item.options.idempotencyKey === refused?.key ? ` · ${refusedMark.toLowerCase()}` : ''}${item.unconfirmed ? ' · may already be applied' : ''}`} onClick={() => discard(item)}><Trash2 aria-hidden="true" />Discard</Button>
             </li>
           ))}
         </ul>

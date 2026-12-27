@@ -160,7 +160,7 @@ test('with working storage, opening, saving, a refusal and sending read as befor
   await ui.press(SAVE)
   assert.equal(ui.message(), 'Command saved on this device. Sync to persist it to the property.')
   await ui.press(SEND)
-  assert.equal(ui.message(), 'Task changed. The remaining updates stay on this device. Refresh tasks, then try again.')
+  assert.equal(ui.message(), 'Task changed. The remaining updates stay on this device. Sending stopped at Room 101 · deep_clean. What to do is shown on its row below.')
   assert.equal(ui.rows(), 1)
   await ui.press(SEND)
   assert.equal(ui.message(), 'All saved updates were sent.')
