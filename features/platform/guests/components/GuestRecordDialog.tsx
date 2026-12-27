@@ -1,14 +1,17 @@
 'use client';
 
 import React from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ActionMessage, Field, FieldInput, FieldTextarea, FormGrid, feedbackFromError, type Feedback } from '@/features/platform/components/Form';
-import { unwrapAction } from '@/features/platform/lib/actionOutcome';
+import { ActionMessage, Field, FieldInput, FieldTextarea, FormGrid, type Feedback } from '@/features/platform/components/Form';
 import { updateGuestProfileAction } from '../actions';
 import type { Guest } from './GuestProfile';
 
-type GuestRecordField = 'firstName' | 'lastName' | 'email' | 'phone' | 'company' | 'address1' | 'address2' | 'city' | 'state' | 'postalCode' | 'country' | 'specialNotes';
+export type GuestRecordField = 'firstName' | 'lastName' | 'email' | 'phone' | 'company' | 'address1' | 'address2' | 'city' | 'state' | 'postalCode' | 'country' | 'specialNotes';
+export type GuestRecordChange = Partial<Record<GuestRecordField, string>>;
+/** Two guests can share a name; the email tells them apart. */
+export const guestLabel = (guest: Guest) => [`${guest.firstName || ''} ${guest.lastName || ''}`.trim() || 'Unnamed guest', guest.email].filter(Boolean).join(' · ');
 const CONTACT_FIELDS: Array<{ field: GuestRecordField; label: string; type?: string; autoComplete?: string; optional?: boolean }> = [
   { field: 'firstName', label: 'First name', autoComplete: 'off' },
   { field: 'lastName', label: 'Last name', autoComplete: 'off' },
@@ -24,23 +27,39 @@ const CONTACT_FIELDS: Array<{ field: GuestRecordField; label: string; type?: str
 ];
 
 /** Edit a guest's contact details and service notes in place ("notes" mode shows only the notes). */
-export function GuestRecordDialog({ guest, mode, onClose, onSaved }: { guest: Guest; mode: 'record' | 'notes' | null; onClose: () => void; onSaved: () => void }) {
+export function GuestRecordDialog({ guest, mode, onClose, onSaved }: { guest: Guest; mode: 'record' | 'notes' | null; onClose: () => void; onSaved: (changed: GuestRecordChange) => void }) {
   const [form, setForm] = React.useState<Record<GuestRecordField, string>>(() => initial(guest));
+  // The record as it was when the form opened. Only what staff changed since is sent, and a reload of the profile does not touch the form.
+  const [start, setStart] = React.useState(form);
+  const [openedAs, setOpenedAs] = React.useState<typeof mode>(null);
   const [saving, setSaving] = React.useState(false);
   const [feedback, setFeedback] = React.useState<Feedback>(null);
-  React.useEffect(() => { if (mode) { setForm(initial(guest)); setFeedback(null); } }, [mode, guest]);
+  if (mode !== openedAs) {
+    setOpenedAs(mode);
+    if (mode) { const record = initial(guest); setForm(record); setStart(record); setFeedback(null); }
+  }
+  // Staff can open another guest while this one is being saved; a failure must still reach them.
+  const onScreen = React.useRef(true);
+  React.useEffect(() => { onScreen.current = true; return () => { onScreen.current = false; }; }, []);
+  const fail = (text: string) => {
+    setFeedback({ tone: 'error', text });
+    if (!onScreen.current) toast.error('Guest record not saved', { description: `${guestLabel(guest)}: ${text}` });
+  };
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true); setFeedback(null);
     try {
-      const changed = Object.fromEntries((Object.keys(form) as GuestRecordField[])
-        .filter(field => (mode === 'notes' ? field === 'specialNotes' : true) && form[field] !== String((guest as any)[field] || ''))
+      const changed: GuestRecordChange = Object.fromEntries((Object.keys(form) as GuestRecordField[])
+        .filter(field => (mode === 'notes' ? field === 'specialNotes' : true) && form[field] !== start[field])
         .map(field => [field, form[field]]));
-      if (Object.keys(changed).length) unwrapAction(await updateGuestProfileAction(guest.id, changed));
-      onSaved();
-    } catch (error) {
-      setFeedback(feedbackFromError(error, 'The guest record was not saved.'));
+      if (Object.keys(changed).length) {
+        const response = await updateGuestProfileAction(guest.id, changed);
+        if (!response.ok) { fail(response.message); return; }
+      }
+      onSaved(changed);
+    } catch {
+      fail('No answer came back, so this may have been saved. Save again to be sure.');
     } finally {
       setSaving(false);
     }
@@ -50,6 +69,7 @@ export function GuestRecordDialog({ guest, mode, onClose, onSaved }: { guest: Gu
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>{mode === 'notes' ? 'Service notes' : 'Edit guest record'}</DialogTitle>
+        <p className="text-sm font-medium [overflow-wrap:anywhere]">{guestLabel(guest)}</p>
         <DialogDescription>{mode === 'notes' ? 'Preferences and service context the team should see before this guest arrives.' : 'Contact details and service notes. Identity documents and consent are managed in Guest governance.'}</DialogDescription>
       </DialogHeader>
       <form onSubmit={save} className="space-y-5">

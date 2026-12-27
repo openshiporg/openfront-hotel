@@ -28,9 +28,14 @@ const VIEW_DEFAULTS = { search: '', segment: 'all', sort: 'recent', page: '1' };
 export function GuestsPageClient({ data, error }: { data: GuestListPage | null; error: string | null }) {
   const router = useRouter();
   const { values, update, pending } = useListUrlState(VIEW_DEFAULTS);
-  const [searchText, setSearchText] = useDebouncedSearch(values.search, (search) => update({ search }));
+  // The address changes only once its page has been read. Until then a second change is added to the first, not put in its place.
+  const requested = React.useRef<Partial<typeof VIEW_DEFAULTS>>({});
+  React.useEffect(() => { if (!pending) requested.current = {}; });
+  const change = (patch: Partial<typeof VIEW_DEFAULTS>) => { requested.current = { ...requested.current, ...patch }; update(requested.current); };
+  const [searchText, setSearchText] = useDebouncedSearch(values.search, (search) => change({ search }));
   const guests = data?.guests || [];
-  const counts = data?.segmentCounts || { all: 0, vip: 0, standard: 0, restricted: 0 };
+  // Nothing read is not zero.
+  const counts = data?.segmentCounts;
   const total = data?.total || 0;
   const currentPage = Math.max(1, Number(values.page) || 1);
 
@@ -45,32 +50,35 @@ export function GuestsPageClient({ data, error }: { data: GuestListPage | null; 
         </>
       )}
     >
-      {error ? <WorkspaceError message={error} onRetry={() => router.refresh()} title="Guest workspace unavailable" /> : (
         <Panel>
           <div className="border-b px-4">
             <FilterTabs
               label="Filter guests by segment"
               value={values.segment}
-              onChange={(segment) => update({ segment })}
+              onChange={(segment) => change({ segment })}
               tabs={[
-                { value: 'all', label: 'All guests', count: counts.all },
-                { value: 'vip', label: 'VIP', count: counts.vip, tone: 'warning' },
-                { value: 'standard', label: 'Standard', count: counts.standard },
-                { value: 'restricted', label: 'Restricted', count: counts.restricted, tone: 'danger' },
+                { value: 'all', label: 'All guests', count: counts?.all },
+                { value: 'vip', label: 'VIP', count: counts?.vip, tone: 'warning' },
+                { value: 'standard', label: 'Standard', count: counts?.standard },
+                { value: 'restricted', label: 'Restricted', count: counts?.restricted, tone: 'danger' },
               ]}
             />
           </div>
           <PanelToolbar>
-            <WorkspaceControls search={searchText} onSearchChange={setSearchText} searchLabel="Search name, email or phone" resultLabel={pending ? 'Searching…' : `${total} ${total === 1 ? 'guest' : 'guests'}`}>
-              <WorkspaceSelect label="Sort guests" value={values.sort} onChange={(sort) => update({ sort })}><option value="recent">Sort: recently updated</option><option value="name">Sort: name</option><option value="reservations">Sort: most reservations</option></WorkspaceSelect>
+            <WorkspaceControls search={searchText} onSearchChange={setSearchText} searchLabel="Search name, email or phone" resultLabel={pending ? 'Searching…' : error ? undefined : `${total} ${total === 1 ? 'guest' : 'guests'}`}>
+              <WorkspaceSelect label="Sort guests" value={values.sort} onChange={(sort) => change({ sort })}><option value="recent">Sort: recently updated</option><option value="name">Sort: name</option><option value="reservations">Sort: most reservations</option></WorkspaceSelect>
             </WorkspaceControls>
           </PanelToolbar>
-          {guests.length === 0 ? (
+          {error ? (
+            <div className="p-4"><WorkspaceError message={error} onRetry={() => router.refresh()} title="Guests could not be loaded" /></div>
+          ) : guests.length === 0 && total > 0 ? (
+            <WorkspaceEmpty icon={Users} title="No guests on this page" description="The list is shorter than this page number." action={<Button size="sm" variant="outline" onClick={() => change({ page: '1' })}>Go to the first page</Button>} />
+          ) : guests.length === 0 ? (
             <WorkspaceEmpty
               icon={values.search ? Search : Users}
               title={values.search || values.segment !== 'all' ? 'No matching guest profiles' : 'No guest profiles yet'}
               description={values.search || values.segment !== 'all' ? 'Try a different name, email or phone number, or another segment.' : 'Profiles appear after a reservation or staff workflow creates them.'}
-              onClear={values.search || values.segment !== 'all' ? () => update({ search: '', segment: 'all' }) : undefined}
+              onClear={values.search || values.segment !== 'all' ? () => change({ search: '', segment: 'all' }) : undefined}
             />
           ) : (
             <DataTable minWidth="sm:min-w-[820px]">
@@ -115,7 +123,7 @@ export function GuestsPageClient({ data, error }: { data: GuestListPage | null; 
                       <Td align="right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button size="icon" variant="ghost" className="size-11 sm:size-8" aria-label={`Actions for ${name}`}><MoreHorizontal aria-hidden="true" /></Button>
+                            <Button size="icon" variant="ghost" className="size-11 sm:size-8" aria-label={`Actions for ${name}${guest.email ? `, ${guest.email}` : ''}`}><MoreHorizontal aria-hidden="true" /></Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-52 [&_svg]:size-4">
                             <DropdownMenuItem asChild><Link href={`/dashboard/platform/guests/${guest.id}`}><UserRound aria-hidden="true" />Open profile</Link></DropdownMenuItem>
@@ -136,7 +144,6 @@ export function GuestsPageClient({ data, error }: { data: GuestListPage | null; 
             </div>
           ) : null}
         </Panel>
-      )}
     </PlatformPage>
   );
 }

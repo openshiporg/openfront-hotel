@@ -11,7 +11,7 @@ import { GuestProfile, type Guest } from '@/features/platform/guests/components/
 import { PlatformPage } from '@/features/platform/components/PlatformPage';
 import { WorkspaceEmpty, WorkspaceError, WorkspaceLoading } from '@/features/platform/components/WorkspaceControls';
 import { getGuestProfile } from '../actions';
-import { GuestRecordDialog } from '../components/GuestRecordDialog';
+import { GuestRecordDialog, guestLabel, type GuestRecordChange } from '../components/GuestRecordDialog';
 
 const GUESTS_CRUMB = [{ label: 'Guests', href: '/dashboard/platform/guests' }];
 
@@ -25,28 +25,37 @@ export default function GuestProfilePage() {
   const search = useSearchParams();
   const [editing, setEditing] = React.useState<'record' | 'notes' | null>(search?.get('focus') === 'specialNotes' ? 'notes' : null);
 
+  // Each read is numbered; an older one must not put back what was just saved. None counts once this page has been left.
+  const latestRead = React.useRef(0);
+  const onScreen = React.useRef(true);
+  React.useEffect(() => { onScreen.current = true; return () => { onScreen.current = false; latestRead.current += 1; }; }, []);
   const load = React.useCallback(async () => {
-    if (!guestId) return;
+    if (!guestId || !onScreen.current) return;
+    const read = ++latestRead.current;
+    setLoading(true);
     try {
+      const found = await getGuestProfile(guestId) as Guest | null;
+      if (read !== latestRead.current) return;
+      setGuest(found);
       setError(null);
-      setGuest(await getGuestProfile(guestId) as Guest | null);
     } catch (cause) {
+      if (read !== latestRead.current) return;
       const message = cause instanceof Error ? cause.message : 'Failed to load guest profile.';
       setError(message);
       toast.error('Guest profile unavailable', { description: message });
     } finally {
-      setLoading(false);
+      if (read === latestRead.current) setLoading(false);
     }
   }, [guestId]);
   React.useEffect(() => { void load(); }, [load]);
 
   const backButton = <Button variant="ghost" size="sm" asChild><Link href="/dashboard/platform/guests"><ArrowLeft aria-hidden="true" />All guests</Link></Button>;
 
-  if (loading) {
+  if (loading && !guest) {
     return <PlatformPage title="Guest Profile" crumbs={GUESTS_CRUMB} actions={backButton}><WorkspaceLoading label="Loading guest profile" rows={4} /></PlatformPage>;
   }
-  if (error) {
-    return <PlatformPage title="Guest Profile" crumbs={GUESTS_CRUMB} actions={backButton}><WorkspaceError message={error} onRetry={() => window.location.reload()} title="Guest Profile Unavailable" /></PlatformPage>;
+  if (error && !guest) {
+    return <PlatformPage title="Guest Profile" crumbs={GUESTS_CRUMB} actions={backButton}><WorkspaceError message={error} onRetry={() => void load()} title="Guest Profile Unavailable" /></PlatformPage>;
   }
   if (!guest) {
     return (
@@ -64,6 +73,13 @@ export default function GuestProfilePage() {
   }
 
   const name = `${guest.firstName || ''} ${guest.lastName || ''}`.trim() || 'Guest profile';
+  // Show what was saved now; the reload that follows may be slow or fail.
+  const saved = (changed: GuestRecordChange) => {
+    setEditing(null);
+    setGuest(current => current && { ...current, ...changed });
+    toast.success('Guest record saved', { description: guestLabel({ ...guest, ...changed }) });
+    void load();
+  };
   const addNote = () => setEditing('notes');
 
   return (
@@ -80,9 +96,9 @@ export default function GuestProfilePage() {
         </>
       )}
     >
+      {error ? <WorkspaceError message={error} onRetry={() => void load()} title="This profile may be out of date" /> : null}
       <GuestProfile guest={guest} onAddNote={addNote} />
-      <GuestRecordDialog guest={guest} mode={editing} onClose={() => setEditing(null)}
-        onSaved={() => { setEditing(null); toast.success('Guest record saved'); void load(); }} />
+      <GuestRecordDialog guest={guest} mode={editing} onClose={() => setEditing(null)} onSaved={saved} />
     </PlatformPage>
   );
 }
