@@ -130,6 +130,7 @@ export function FrontDesk({
   const [search, setSearch] = React.useState('');
   const [view, setView] = React.useState<View>('arrivals');
   const [workspaceId, setWorkspaceId] = React.useState<string | null>(null);
+  const [panelTab, setPanelTab] = React.useState('overview');
   // Every action still waiting for an answer; one guest's answer must not unlock another guest's buttons.
   const [pending, setPending] = React.useState<string[]>([]);
   const [selectedRoomByReservation, setSelectedRoomByReservation] = React.useState<Record<string, string>>({});
@@ -235,6 +236,12 @@ export function FrontDesk({
 
   const openFolio = (reservationId: string) => router.push(`/dashboard/platform/folios?bookingId=${reservationId}`);
   const workspace = reservations.find((reservation) => reservation.id === workspaceId) || null;
+  // A guest who leaves the board closes their panel; it must not open again by itself on a later read.
+  const workspaceGone = Boolean(workspaceId) && !workspace;
+  React.useEffect(() => { if (workspaceGone) setWorkspaceId(null); }, [workspaceGone]);
+  React.useEffect(() => { setPanelTab('overview'); }, [workspaceId]);
+  // Checking out removes the in-house tabs; fall back rather than leave the panel blank.
+  const openTab = ['stay', 'loyalty'].includes(panelTab) && workspace?.status !== 'checked_in' ? 'overview' : panelTab;
 
   const roomAssigner = (reservation: FrontDeskReservation, compact = false) => (
     <RoomAssigner
@@ -369,7 +376,7 @@ export function FrontDesk({
                   {Number(workspace.balanceDue || 0) > 0 ? <Tag className="text-amber-800 dark:text-amber-300">Balance {formatMoney(workspace.balanceDue)}</Tag> : <Tag>Settled</Tag>}
                 </div>
               </SheetHeader>
-              <WorkspaceTabs key={workspace.id} defaultValue="overview" className="flex min-h-0 flex-1 flex-col">
+              <WorkspaceTabs key={workspace.id} value={openTab} onValueChange={setPanelTab} className="flex min-h-0 flex-1 flex-col">
                 <WorkspaceTabsList>
                   <WorkspaceTabsTrigger value="overview">Overview</WorkspaceTabsTrigger>
                   {workspace.status === 'checked_in' ? <WorkspaceTabsTrigger value="stay">Stay & keys</WorkspaceTabsTrigger> : null}

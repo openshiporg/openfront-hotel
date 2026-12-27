@@ -25,6 +25,8 @@ const FIELDS = [
 /** Evidence trail for walking a guest to another property. */
 export default function RelocationPanel({ bookingId }: { bookingId: string }) {
   const [form, setForm] = useState(empty);
+  // The record as last read, to tell what staff have typed since.
+  const [read, setRead] = useState(empty);
   const [state, setState] = useState<{ revision: number; status: string } | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [busy, setBusy] = useState(false);
@@ -33,9 +35,25 @@ export default function RelocationPanel({ bookingId }: { bookingId: string }) {
 
   const load = useCallback(() => {
     setLoadError(null);
-    getRelocation(bookingId).then(value => { if (value) { setState(value); setForm({ ...value, costDollars: (value.costMinor / 100).toFixed(2) }); } setLoaded(true); }).catch(error => setLoadError(error instanceof Error ? error.message : 'The relocation record could not be read.'));
+    getRelocation(bookingId).then(value => { if (value) { const now = { ...value, costDollars: (value.costMinor / 100).toFixed(2) }; setState(value); setForm(now); setRead(now); } setLoaded(true); }).catch(error => setLoadError(error instanceof Error ? error.message : 'The relocation record could not be read.'));
   }, [bookingId]);
   useEffect(() => { load(); }, [load]);
+
+  // What staff typed stays; every other field takes the record as it is now.
+  async function reload() {
+    setBusy(true);
+    try {
+      const value = await getRelocation(bookingId);
+      if (value) {
+        const now: typeof empty = { ...value, costDollars: (value.costMinor / 100).toFixed(2) };
+        setForm(current => ({ ...now, ...Object.fromEntries((Object.keys(empty) as Array<keyof typeof empty>).filter(key => current[key] !== read[key]).map(key => [key, current[key]])) }));
+        setRead(now); setState(value);
+      }
+      setFeedback({ tone: 'info', text: 'Relocation reloaded. Check it before recording the next step.' });
+    } catch (error) {
+      setFeedback({ tone: 'error', text: error instanceof Error ? error.message : 'The relocation record could not be read.' });
+    } finally { setBusy(false); }
+  }
 
   async function save(status: string) {
     setBusy(true); setFeedback(null);
@@ -43,7 +61,7 @@ export default function RelocationPanel({ bookingId }: { bookingId: string }) {
       const input = { ...form, bookingId, status, expectedRevision: state?.revision || 0, costMinor: Math.round(Number(form.costDollars || 0) * 100) };
       const attempt = await operationAttempt('relocation', input);
       const result = unwrapAction(await updateRelocation({ ...input, idempotencyKey: attempt.key }));
-      attempt.complete(); setState(result); setFeedback({ tone: 'success', text: 'Relocation evidence saved.' });
+      attempt.complete(); setState(result); setRead(form); setFeedback({ tone: 'success', text: 'Relocation evidence saved.' });
     } catch (error) {
       setFeedback({ tone: 'error', text: error instanceof Error ? error.message : 'Relocation evidence could not be saved.' });
     } finally { setBusy(false); }
@@ -95,6 +113,7 @@ export default function RelocationPanel({ bookingId }: { bookingId: string }) {
         {next ? <Button type="button" size="sm" disabled={busy} onClick={() => save(next)}>Record as {next}</Button> : <p className="text-sm text-muted-foreground">Relocation completed. Evidence is locked.</p>}
       </div>
       <ActionMessage feedback={feedback} />
+      {feedback?.tone === 'error' ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void reload()}>Reload relocation</Button> : null}
     </div>
   );
 }

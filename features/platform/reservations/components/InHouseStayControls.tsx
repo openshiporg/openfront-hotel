@@ -33,6 +33,9 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
   const [lostKeyReason, setLostKeyReason] = React.useState('');
   const [holder, setHolder] = React.useState('');
   const [keyReference, setKeyReference] = React.useState('');
+  const [upgradeOpen, setUpgradeOpen] = React.useState(false);
+  const [upgradeRead, setUpgradeRead] = React.useState(0);
+  const [upgradeError, setUpgradeError] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<Feedback>(null);
   const [busy, setBusy] = React.useState(false);
 
@@ -41,13 +44,23 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
     getStayRegisterAction(bookingId).then(setRegister).catch(error => setRegisterError(error instanceof Error ? error.message : 'The stay register could not be read.'));
   }, [bookingId]);
   React.useEffect(() => { loadRegister(); }, [loadRegister]);
-  // When the reservation is reloaded with a new departure, follow it and drop upgrade
-  // choices that were priced for the old dates.
+  // When the reservation is reloaded with a new departure, follow it.
   React.useEffect(() => {
     setDeparture(checkOutDate.slice(0, 10));
     setSavedDeparture(checkOutDate.slice(0, 10));
-    setUpgradeOptions(null);
   }, [checkInDate, checkOutDate]);
+  // Upgrade choices depend on the stay dates and room type. Reading them again also drops what was chosen,
+  // so a room that is no longer shown as chosen cannot be sent.
+  React.useEffect(() => {
+    if (!upgradeOpen) return;
+    let current = true;
+    setUpgradeOptions(null); setUpgradeError(null);
+    setUpgrade({ roomTypeId: '', ratePlanId: '', targetRoomId: '' });
+    getInHouseUpgradeOptions(checkInDate, checkOutDate)
+      .then(options => { if (current) setUpgradeOptions(options); })
+      .catch(error => { if (current) setUpgradeError(error instanceof Error ? error.message : 'The upgrade choices could not be read.'); });
+    return () => { current = false; };
+  }, [upgradeOpen, upgradeRead, checkInDate, checkOutDate]);
 
   async function command(action: string, input: { name?: string; occupantId?: string; keyReference?: string } = {}) {
     const intent = JSON.stringify({ bookingId, action, ...input }); setBusy(true); setFeedback(null);
@@ -61,8 +74,12 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
       setFeedback({ tone: 'success', text: 'Stay register saved.' });
       if (action === 'add_occupant') setName('');
       if (action === 'issue_key') setKeyReference('');
+      // The reason belongs to the key it was given for.
+      if (action === 'retire_key') setLostKeyReason('');
     } catch (error) {
       setFeedback({ tone: 'error', text: error instanceof Error ? error.message : 'Registration could not be saved. Retry the same command.' });
+      // It may have changed elsewhere, or been saved without an answer: show the register as it is now.
+      await getStayRegisterAction(bookingId).then(setRegister).catch(() => undefined);
     } finally { setBusy(false); }
   }
 
@@ -73,8 +90,7 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
       const result = unwrapAction(await amendReservationStayAction(bookingId, checkInDate, `${departure}T00:00:00.000Z`, attempt.key, approvalId || undefined, waiverReason || undefined, commercialMove ? upgrade : undefined));
       setSavedDeparture(String(result.checkOutDate).slice(0, 10));
       setDeparture(String(result.checkOutDate).slice(0, 10));
-      // Upgrade choices depend on the stay dates and room type, which may just have changed.
-      setUpgradeOptions(null);
+      setUpgradeRead(count => count + 1);
       setFeedback({ tone: 'success', text: `Stay saved. New total: ${formatMoney(Number(result.totalAmount))}. Review the folio for settlement or guest credit.` });
       attempt.complete();
       await onSaved?.();
@@ -83,12 +99,9 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
     } finally { setBusy(false); }
   }
 
-  const loadUpgradeOptions = () => {
-    if (upgradeOptions) return;
-    getInHouseUpgradeOptions(checkInDate, checkOutDate).then(setUpgradeOptions).catch(error => setFeedback({ tone: 'error', text: error.message }));
-  };
-
   const activeOccupants = (register?.occupants ?? []).filter(item => !item.departedAt);
+  // Someone who has left can no longer be given a key.
+  const activeHolder = activeOccupants.some(item => item.id === holder) ? holder : '';
   const outstandingKeys = (register?.keys ?? []).filter(key => !key.returnedAt && !key.retiredAt);
   const occupantName = (id: string) => register?.occupants.find(item => item.id === id)?.name || 'Unknown occupant';
   const hasHistory = register !== null && (register.keys.some(key => key.retiredAt || key.returnedAt) || register.occupants.some(item => item.departedAt) || Boolean(register.roomMoves?.length));
@@ -113,13 +126,14 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
         <FormNote>An unused-night credit is an operator waiver, not an automatic guest refund entitlement. The server states the exact approval amount when one is required, and credits still go through the refund workflow.</FormNote>
       </SubSection>
 
-      <Disclosure title="Upgrade room type during this stay" description="Keep the same departure date and move the guest to a ready room of a new type." onOpen={loadUpgradeOptions}>
+      <Disclosure title="Upgrade room type during this stay" description="Keep the same departure date and move the guest to a ready room of a new type." onOpen={() => setUpgradeOpen(true)}>
         <div className="space-y-3">
+          {upgradeError ? <WorkspaceError title="Upgrade choices could not be loaded" message={upgradeError} onRetry={() => setUpgradeRead(count => count + 1)} /> : null}
           <FormNote>Open and future service nights use the selected room and rate; closed nights keep their original price. Return issued keys before moving. The original cancellation, deposit and security terms remain.</FormNote>
           <FormGrid columns={3}>
             <Field label="Room type" htmlFor={`upgrade-type-${bookingId}`}>
               <NativeSelect id={`upgrade-type-${bookingId}`} aria-label="Upgrade room type" value={upgrade.roomTypeId} onChange={event => setUpgrade({ roomTypeId: event.target.value, ratePlanId: '', targetRoomId: '' })}>
-                <option value="">{upgradeOptions ? 'Select room type' : 'Loading…'}</option>
+                <option value="">{upgradeOptions ? 'Select room type' : upgradeError ? 'Not loaded' : 'Loading…'}</option>
                 {upgradeOptions?.roomTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
               </NativeSelect>
             </Field>
@@ -164,7 +178,7 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
       <SubSection title="Manual keys" description="Staff custody of physical keys. This does not program or revoke door access.">
         <FormGrid columns={2}>
           <Field label="Key holder" htmlFor={`key-holder-${bookingId}`}>
-            <NativeSelect id={`key-holder-${bookingId}`} aria-label="Key holder" value={holder} onChange={event => setHolder(event.target.value)}>
+            <NativeSelect id={`key-holder-${bookingId}`} aria-label="Key holder" value={activeHolder} onChange={event => setHolder(event.target.value)}>
               <option value="">Select registered occupant</option>
               {activeOccupants.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </NativeSelect>
@@ -172,7 +186,7 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
           <Field label="Key tag / reference" htmlFor={`key-ref-${bookingId}`} hint="Never record a door code.">
             <div className="flex gap-2">
               <FieldInput id={`key-ref-${bookingId}`} aria-label="Manual key reference" placeholder="Tag or reference" value={keyReference} onChange={event => setKeyReference(event.target.value)} />
-              <Button type="button" size="sm" className="h-9" disabled={busy || !holder || !keyReference.trim()} onClick={() => command('issue_key', { occupantId: holder, keyReference })}><KeyRound aria-hidden="true" />Issue</Button>
+              <Button type="button" size="sm" className="h-9" disabled={busy || !activeHolder || !keyReference.trim()} onClick={() => command('issue_key', { occupantId: activeHolder, keyReference })}><KeyRound aria-hidden="true" />Issue</Button>
             </div>
           </Field>
         </FormGrid>

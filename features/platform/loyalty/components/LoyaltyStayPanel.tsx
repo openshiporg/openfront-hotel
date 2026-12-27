@@ -7,6 +7,7 @@ import { operationAttempt } from '@/lib/operationAttempt';
 import { cn } from '@/lib/utils';
 import { ActionMessage, Field, FieldInput, FormNote, type Feedback } from '@/features/platform/components/Form';
 import { Callout } from '@/features/platform/components/Surface';
+import { WorkspaceError } from '@/features/platform/components/WorkspaceControls';
 import { formatMoneyMinor, formatStay } from '@/features/platform/lib/format';
 import { getLoyaltyAccount, redeemLoyaltyPoints } from '../actions';
 
@@ -42,7 +43,7 @@ export function LoyaltyStayPanel({ bookingId }: { bookingId: string }) {
   }
 
   if (!account) {
-    return feedback ? <ActionMessage feedback={feedback} /> : <div className="h-24 animate-pulse rounded-lg bg-muted/60" role="status" aria-label="Loading loyalty account" />;
+    return feedback ? <WorkspaceError title="Loyalty account could not be loaded" message={feedback.text} onRetry={() => { setFeedback(null); void refresh(); }} /> : <div className="h-24 animate-pulse rounded-lg bg-muted/60" role="status" aria-label="Loading loyalty account" />;
   }
 
   const creditPreview = account.policy && Number(points) > 0 ? formatMoneyMinor(Number(points) * account.policy.redeemMinorPerPoint) : null;

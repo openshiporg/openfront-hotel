@@ -47,7 +47,9 @@ export function StayServiceDesk({ bookingId, rooms = [], staff = [] }: { booking
 
   async function save(service?: Service, status = 'open') {
     const input = service
-      ? { serviceId: service.id, bookingId: service.bookingId, roomId: service.roomId, status, expectedStatus: service.status, resolution, ...(assignee ? { assignedToId: assignee } : {}) }
+      ? { serviceId: service.id, bookingId: service.bookingId, roomId: service.roomId, status, expectedStatus: service.status,
+        // The evidence and assignee fields are shared by every case: send them only with the action they are for.
+        ...(status === 'resolved' ? { resolution } : {}), ...(status === 'assigned' ? { assignedToId: assignee } : {}) }
       : { bookingId, roomId: roomId || undefined, category, title, description, dueAt: dueAt ? new Date(dueAt).toISOString() : undefined, status: 'open', priority: category === 'incident' ? 'urgent' : 'normal', ...(assignee ? { assignedToId: assignee } : {}) };
     const intent = JSON.stringify(input); if (!attempts.current.has(intent)) attempts.current.set(intent, crypto.randomUUID());
     setBusy(true); setFeedback(null);
@@ -55,9 +57,13 @@ export function StayServiceDesk({ bookingId, rooms = [], staff = [] }: { booking
       unwrapAction(await saveStayService({ ...input, idempotencyKey: attempts.current.get(intent)! }));
       attempts.current.delete(intent); await refresh();
       setFeedback({ tone: 'success', text: 'Service case saved.' });
-      if (!service) { setTitle(''); setDescription(''); }
+      // The next case, or the next one resolved, starts without this one's details.
+      if (!service) { setTitle(''); setDescription(''); setDueAt(''); setCategory('guest_request'); setAssignee(''); setRoomId(''); }
+      if (status === 'resolved') setResolution('');
     } catch (error) {
       setFeedback({ tone: 'error', text: error instanceof Error ? error.message : 'Could not save service case.' });
+      // It may have changed elsewhere, or been saved without an answer: show the cases as they are now.
+      await refresh();
     } finally { setBusy(false); }
   }
 
@@ -133,7 +139,7 @@ export function StayServiceDesk({ bookingId, rooms = [], staff = [] }: { booking
                   </div>
                   {service.description ? <p className="text-muted-foreground [overflow-wrap:anywhere]">{service.description}</p> : null}
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    {service.assignedToId ? <span>Assigned to {staff.find(person => person.id === service.assignedToId)?.name || service.assignedToId}</span> : null}
+                    {service.assignedToId ? <span>{staff.some(person => person.id === service.assignedToId) ? `Assigned to ${staff.find(person => person.id === service.assignedToId)?.name}` : 'Assigned'}</span> : null}
                     {service.dueAt ? <span className={cn('inline-flex items-center gap-1', overdue && 'font-medium text-rose-700 dark:text-rose-400')}><Clock3 className="size-3" aria-hidden="true" />{overdue ? 'Overdue · ' : 'Due '}{formatDateTime(service.dueAt)}</span> : null}
                   </div>
                   {service.resolution ? <p className="rounded-md bg-muted/60 px-2.5 py-1.5 text-xs">{service.resolution}</p> : null}
