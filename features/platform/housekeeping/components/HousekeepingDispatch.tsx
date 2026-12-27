@@ -21,6 +21,10 @@ const TOO_OLD = 'This saved update is out of date. Refresh tasks and enter it ag
 /** The task changed after the update was saved (housekeepingTasks.ts). The saved version never changes, so neither does the refusal. */
 const CONFLICT = /resolve the offline update conflict/i;
 
+/** Asks for exactly the same thing of the same version of the task; everything but the key. */
+const isSameUpdate = (a: Pending, b: Pending) => a.taskId === b.taskId && a.status === b.status
+  && (['assignedToId', 'notes', 'expectedStatus', 'expectedUpdatedAt'] as const).every(field => a.options[field] === b.options[field]);
+
 /**
  * Assignment, inspection and completion commands queued on this device and
  * synced to the property. The server rechecks permissions and revisions.
@@ -98,6 +102,14 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
     if (!task.updatedAt) { setFeedback({ tone: 'error', text: 'Refresh task data before queuing an offline update.' }); return; }
     if (complete && requiresInspectionChecklist(task) && !inspected) { setFeedback({ tone: 'error', text: 'Record the room safety, cleanliness and repair checks before inspection completion.' }); return; }
     const item: Pending = { taskId, status: complete ? 'completed' : task.status, options: { assignedToId: staffId || null, notes: `${inspected && requiresInspectionChecklist(task) ? `${INSPECTION_CHECKLIST_NOTE} ` : ''}${notes}`.trim(), idempotencyKey: crypto.randomUUID(), expectedStatus: task.status, expectedUpdatedAt: task.updatedAt } };
+    // The same update saved twice conflicts with itself: accepting the first makes the second out of date. Only the latest
+    // update for this task counts, so going back to an earlier choice is still saved.
+    const latest = pending.filter(saved => saved.taskId === taskId).at(-1);
+    if (latest && isSameUpdate(latest, item)) {
+      noteUnsaved.current = false;
+      setFeedback({ tone: 'info', text: 'This update is already saved on this device. It was not saved again.' });
+      return;
+    }
     if (!savePending([...pending, item])) { setFeedback({ tone: 'error', text: 'Not saved. This device could not store the update. Your entries are still here.' }); return; }
     noteUnsaved.current = false;
     setFeedback({ tone: 'info', text: 'Command saved on this device. Sync to persist it to the property.' });
