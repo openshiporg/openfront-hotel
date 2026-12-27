@@ -44,19 +44,21 @@ const COMPONENTS = 'features/platform/reservations/components/'
 
 function frontDesk(view: string, reservations: unknown[], props: Record<string, unknown> = {}) {
   // Static rendering has no clicks: the queue under test is given as the first one selected.
-  const useState = (initial: any) => (initial === 'arrivals' ? [view, () => {}] : React.useState(initial))
+  const { search = '', onView = () => {}, onButton = () => {}, ...given } = props as any
+  const useState = (initial: any) => (initial === 'arrivals' ? [view, onView] : initial === '' ? [search, () => {}] : React.useState(initial))
   const { FrontDesk } = loader({
     react: { ...React, useState }, 'next/link': link, 'next/navigation': { useRouter: () => ({ push() {} }) },
     '@/components/ui/dropdown-menu': {
       DropdownMenu: inline, DropdownMenuContent: inline, DropdownMenuTrigger: inline, DropdownMenuLabel: inline, DropdownMenuSeparator: none,
       DropdownMenuItem: ({ children }: any) => h('button', null, children),
     },
+    '@/components/ui/button': { Button: ({ children, onClick }: any) => { onButton(React.Children.toArray(children).filter((part) => typeof part !== 'object').join(''), onClick); return h('button', null, children) } },
     '@/components/ui/sheet': sheet, '@/features/platform/components/Tabs': {}, './InHouseStayControls': {},
     '@/features/platform/loyalty/components/LoyaltyStayPanel': {}, '@/features/platform/relocations/components/RelocationPanel': {},
     '@/features/platform/stay-service/components/StayServiceDesk': {},
   })(`${COMPONENTS}FrontDesk.tsx`)
   return renderToStaticMarkup(h(FrontDesk, {
-    reservations, businessDate: '2026-12-25T00:00:00.000Z', onStatusChange() {}, onCancel() {}, onAssignRoom() {}, ...props,
+    reservations, businessDate: '2026-12-25T00:00:00.000Z', onStatusChange() {}, onCancel() {}, onAssignRoom() {}, ...given,
   }))
 }
 const stay = (name: string, checkIn: string, checkOut: string, status: string, over = {}) => ({
@@ -119,4 +121,22 @@ test('the reservations page passes on only a real day', () => {
   }
   assert.deepEqual(opened('search=C-Ended&date=2026-12-20'), ['C-Ended', '2026-12-20'])
   for (const query of ['', 'date=2026-02-30', 'date=2026-13-01', 'date=tomorrow', 'date=2026-12-20T00:00:00Z']) assert.deepEqual(opened(query), ['', null], query)
+})
+
+test('searching another queue for a guest who missed arrival says where they are and opens it', () => {
+  const buttons = new Map<string, () => void>(), opened: string[] = []
+  const html = frontDesk('arrivals', STAYS, { search: 'Missed', onView: (view: string) => opened.push(view), onButton: (text: string, press: () => void) => buttons.set(text, press) })
+  assert.match(html, /No match in Arrivals/); assert.doesNotMatch(html, /No reservations match this search/)
+  assert.deepEqual([...buttons.keys()].filter((text) => text.startsWith('Show')), ['Show Not arrived (1)'])
+  buttons.get('Show Not arrived (1)')!()
+  assert.deepEqual(opened, ['not_arrived'])
+  assert.deepEqual(listed(frontDesk('not_arrived', STAYS, { search: 'Missed' })), ['Missed'])
+})
+
+test('a search that matches nobody still says so, and one that matches here points nowhere else', () => {
+  const none = frontDesk('arrivals', STAYS, { search: 'zzz' })
+  assert.match(none, /No reservations match this search/); assert.doesNotMatch(none, /Show |another queue/)
+  const here = frontDesk('arrivals', STAYS, { search: 'C-' })
+  assert.deepEqual(listed(here), ['Today']); assert.doesNotMatch(here, /Show |another queue/)
+  assert.doesNotMatch(frontDesk('departures', [STAYS[0]]), /Show |another queue/)
 })

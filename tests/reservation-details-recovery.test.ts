@@ -203,3 +203,18 @@ test('calendar: refused dates give way to the last read ones even when the reloa
     assert.ok(page.toasts.includes('Unable to update dates')); assert.equal(page.has('WorkspaceError'), true)
   } finally { console.error = error }
 })
+
+test('front desk: queues are not shown as empty when nothing was ever read, and stay on screen when a later refresh fails', async () => {
+  const reads = [offline, async () => guest('confirmed'), offline], error = console.error
+  console.error = () => {}
+  try {
+    const page = await mount(`${P}front-desk/screens/FrontDeskPage.tsx`, 'FrontDeskPage', {}, {
+      getLastNightAudit: async () => null, getFrontDeskCanTakePayment: async () => true, refreshHotelOperationsAction: async () => {}, getFrontDeskWorkspace: () => reads.shift()!(),
+    })
+    assert.deepEqual([page.has('WorkspaceError'), page.has('FrontDesk')], [true, false])
+    await page.retry()
+    assert.deepEqual([page.has('WorkspaceError'), page.part('FrontDesk').reservations.length], [false, 1])
+    void page.part('FrontDesk').onStayChanged(); await settle()
+    assert.deepEqual([page.has('WorkspaceError'), page.part('FrontDesk').reservations.length], [true, 1])
+  } finally { console.error = error }
+})

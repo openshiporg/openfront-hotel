@@ -111,6 +111,7 @@ interface FrontDeskProps {
 }
 
 type View = 'arrivals' | 'not_arrived' | 'in_house' | 'departures' | 'requests';
+const VIEW_LABELS: Record<View, string> = { arrivals: 'Arrivals', not_arrived: 'Not arrived', in_house: 'In house', departures: 'Departures', requests: 'Change requests' };
 type Resolution = { checkInDate: string; checkOutDate: string; staffNote: string };
 
 export function FrontDesk({
@@ -167,6 +168,8 @@ export function FrontDesk({
 
   const lists: Record<View, FrontDeskReservation[]> = { arrivals, not_arrived: notArrived, in_house: inHouse, departures, requests: modificationRequests };
   const visible = lists[view];
+  // A search looks at one queue at a time; name the others that hold the guest, so a late arrival is not taken for no booking.
+  const foundIn = search ? (Object.keys(lists) as View[]).filter((key) => lists[key].length) : [];
   const arrivalsAwaitingRoom = arrivals.filter((reservation) => !reservation.roomNumber && reservation.status !== 'checked_in').length;
   const departuresWithBalance = departures.filter((reservation) => Number(reservation.balanceDue || 0) > 0).length;
   const arrivedToday = arrivals.filter((reservation) => reservation.status === 'checked_in').length;
@@ -296,9 +299,10 @@ export function FrontDesk({
           <WorkspaceLoading label="Loading front desk queue" className="rounded-none border-0" />
         ) : visible.length === 0 ? (
           <WorkspaceEmpty
-            title={search ? 'No reservations match this search' : emptyCopy[view].title}
-            description={search ? 'Try a guest name, confirmation number or room.' : emptyCopy[view].description}
+            title={foundIn.length ? `No match in ${VIEW_LABELS[view]}` : search ? 'No reservations match this search' : emptyCopy[view].title}
+            description={foundIn.length ? 'This search matches reservations in another queue.' : search ? 'Try a guest name, confirmation number or room.' : emptyCopy[view].description}
             onClear={search ? () => setSearch('') : undefined}
+            action={foundIn.length ? foundIn.map((key) => <Button key={key} size="sm" onClick={() => setView(key)}>Show {VIEW_LABELS[key]} ({lists[key].length})</Button>) : undefined}
             icon={view === 'requests' ? MessageSquareQuote : view === 'departures' ? LogOut : view === 'in_house' ? Users : DoorOpen}
           />
         ) : (

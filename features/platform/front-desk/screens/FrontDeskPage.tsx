@@ -275,7 +275,8 @@ export function FrontDeskPage() {
       )}
     >
       {error ? <WorkspaceError message={error} onRetry={fetchFrontDeskData} title="Front desk queue unavailable" /> : null}
-      <FrontDesk
+      {/* Nothing has been read yet: empty queues would say that nobody is due. */}
+      {error && !businessDate ? null : <FrontDesk
         reservations={reservations}
         availableRooms={availableRooms}
         businessDate={businessDate}
@@ -286,7 +287,7 @@ export function FrontDeskPage() {
         onCancel={handleCancel}
         onStayChanged={fetchFrontDeskData}
         onResolveModification={handleResolveModification}
-      />
+      />}
     </PlatformPage>
   );
 }
