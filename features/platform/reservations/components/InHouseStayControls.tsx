@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { operationAttempt } from '@/lib/operationAttempt';
 import { ActionMessage, Field, FieldInput, FormGrid, FormNote, NativeSelect, type Feedback } from '@/features/platform/components/Form';
 import { Disclosure, SubSection } from '@/features/platform/components/Surface';
+import { WorkspaceError } from '@/features/platform/components/WorkspaceControls';
 import { formatDateTime, formatMoney } from '@/features/platform/lib/format';
 import { amendReservationStayAction, getStayRegisterAction, updateStayRegisterAction, getInHouseUpgradeOptions } from '../actions';
 import { unwrapAction } from '@/features/platform/lib/actionOutcome';
@@ -23,7 +24,9 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
   const [upgradeOptions, setUpgradeOptions] = React.useState<{ roomTypes: Array<{ id: string; name: string; ratePlans: Array<{ id: string; name: string }> }>; rooms: Array<{ id: string; roomNumber: string; status: string; roomType: { id: string } }> } | null>(null);
   const [departure, setDeparture] = React.useState(checkOutDate.slice(0, 10));
   const [savedDeparture, setSavedDeparture] = React.useState(checkOutDate.slice(0, 10));
-  const [register, setRegister] = React.useState<Register>({ occupants: [], keys: [] });
+  // Null until it has been read: an unread register must never look like one with no occupants or keys.
+  const [register, setRegister] = React.useState<Register | null>(null);
+  const [registerError, setRegisterError] = React.useState<string | null>(null);
   const [waiverReason, setWaiverReason] = React.useState('');
   const [approvalId, setApprovalId] = React.useState('');
   const [name, setName] = React.useState('');
@@ -33,9 +36,11 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
   const [feedback, setFeedback] = React.useState<Feedback>(null);
   const [busy, setBusy] = React.useState(false);
 
-  React.useEffect(() => {
-    getStayRegisterAction(bookingId).then(setRegister).catch(error => setFeedback({ tone: 'error', text: error.message }));
+  const loadRegister = React.useCallback(() => {
+    setRegisterError(null);
+    getStayRegisterAction(bookingId).then(setRegister).catch(error => setRegisterError(error instanceof Error ? error.message : 'The stay register could not be read.'));
   }, [bookingId]);
+  React.useEffect(() => { loadRegister(); }, [loadRegister]);
   // When the reservation is reloaded with a new departure, follow it and drop upgrade
   // choices that were priced for the old dates.
   React.useEffect(() => {
@@ -48,9 +53,11 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
     const intent = JSON.stringify({ bookingId, action, ...input }); setBusy(true); setFeedback(null);
     try {
       const attempt = await operationAttempt('stay-register', intent);
-      unwrapAction(await updateStayRegisterAction({ bookingId, action, ...input, idempotencyKey: attempt.key }));
+      const saved: Register = unwrapAction(await updateStayRegisterAction({ bookingId, action, ...input, idempotencyKey: attempt.key }));
       attempt.complete();
-      setRegister(await getStayRegisterAction(bookingId));
+      // The command returns the saved register. A failed re-read must not report the save as failed, or it would be sent again.
+      setRegister(current => ({ ...saved, roomMoves: current?.roomMoves }));
+      await getStayRegisterAction(bookingId).then(setRegister).catch(() => undefined);
       setFeedback({ tone: 'success', text: 'Stay register saved.' });
       if (action === 'add_occupant') setName('');
       if (action === 'issue_key') setKeyReference('');
@@ -81,10 +88,10 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
     getInHouseUpgradeOptions(checkInDate, checkOutDate).then(setUpgradeOptions).catch(error => setFeedback({ tone: 'error', text: error.message }));
   };
 
-  const activeOccupants = register.occupants.filter(item => !item.departedAt);
-  const outstandingKeys = register.keys.filter(key => !key.returnedAt && !key.retiredAt);
-  const occupantName = (id: string) => register.occupants.find(item => item.id === id)?.name || 'Unknown occupant';
-  const hasHistory = register.keys.some(key => key.retiredAt || key.returnedAt) || register.occupants.some(item => item.departedAt) || Boolean(register.roomMoves?.length);
+  const activeOccupants = (register?.occupants ?? []).filter(item => !item.departedAt);
+  const outstandingKeys = (register?.keys ?? []).filter(key => !key.returnedAt && !key.retiredAt);
+  const occupantName = (id: string) => register?.occupants.find(item => item.id === id)?.name || 'Unknown occupant';
+  const hasHistory = register !== null && (register.keys.some(key => key.retiredAt || key.returnedAt) || register.occupants.some(item => item.departedAt) || Boolean(register.roomMoves?.length));
 
   return (
     <div className="space-y-6">
@@ -134,6 +141,9 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
         </div>
       </Disclosure>
 
+      {!register ? (registerError
+        ? <WorkspaceError title="Occupants and keys could not be loaded" message={registerError} onRetry={loadRegister} />
+        : <p role="status" className="text-sm text-muted-foreground">Loading occupants and keys…</p>) : <>
       <SubSection title="Registered occupants" description="Everyone staying in the room. Record departures as people leave.">
         <div className="flex gap-2">
           <FieldInput aria-label="Occupant full name" placeholder="Occupant full name" value={name} onChange={event => setName(event.target.value)} />
@@ -196,6 +206,7 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
           </ul>
         ) : <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>}
       </Disclosure>
+      </>}
     </div>
   );
 }

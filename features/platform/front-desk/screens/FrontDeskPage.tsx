@@ -103,7 +103,10 @@ export function FrontDeskPage() {
   const [lastAudit, setLastAudit] = React.useState<LastNightAudit>(null);
   const [canTakePayment, setCanTakePayment] = React.useState(false);
 
+  // Each read is numbered; an older response must not put back a guest's previous status or room.
+  const latestRequest = React.useRef(0);
   const fetchFrontDeskData = React.useCallback(async () => {
+    const requestId = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
@@ -111,6 +114,7 @@ export function FrontDeskPage() {
       void getFrontDeskCanTakePayment().then(setCanTakePayment).catch(() => setCanTakePayment(false));
       await refreshHotelOperationsAction();
       const data = await getFrontDeskWorkspace() as FrontDeskResponse['hotelFrontDesk'];
+      if (requestId !== latestRequest.current) return;
 
       const mappedReservations = (data.reservations || []).map((booking: any) => {
         return {
@@ -139,12 +143,13 @@ export function FrontDeskPage() {
       setBusinessDate(data.businessDate || '');
       setTimeZone(data.timeZone || null);
     } catch (error) {
+      if (requestId !== latestRequest.current) return;
       console.error('Failed to load front desk data:', error);
       const message = error instanceof Error ? error.message : 'Unable to load front desk reservations.';
       setError(message);
       toast.error('Front desk unavailable', { description: message });
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
   }, []);
 

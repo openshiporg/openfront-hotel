@@ -159,6 +159,8 @@ export function ReservationsPage() {
       toast.success('Reservation dates updated', { description: 'The stay dates were saved and conflict-checked.' });
     } catch (error) {
       console.error('Failed to update reservation dates:', error);
+      // Put a dragged stay back on its last read dates now; the reload below may fail and leave the refused ones showing.
+      setReservations(current => [...current]);
       await fetchCalendarData();
       toast.error('Unable to update dates', { description: error instanceof Error ? error.message : 'The reservation dates could not be saved.' });
     }

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -7,6 +7,7 @@ import { operationAttempt } from '@/lib/operationAttempt';
 import { cn } from '@/lib/utils';
 import { ActionMessage, Field, FieldInput, FormGrid, FormNote, type Feedback } from '@/features/platform/components/Form';
 import { StatusPill } from '@/features/platform/components/StatusPill';
+import { WorkspaceError } from '@/features/platform/components/WorkspaceControls';
 import { getRelocation, updateRelocation } from '../actions';
 import { unwrapAction } from '@/features/platform/lib/actionOutcome';
 
@@ -27,10 +28,14 @@ export default function RelocationPanel({ bookingId }: { bookingId: string }) {
   const [state, setState] = useState<{ revision: number; status: string } | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    getRelocation(bookingId).then(value => { if (value) { setState(value); setForm({ ...value, costDollars: (value.costMinor / 100).toFixed(2) }); } }).catch(error => setFeedback({ tone: 'error', text: error.message }));
+  const load = useCallback(() => {
+    setLoadError(null);
+    getRelocation(bookingId).then(value => { if (value) { setState(value); setForm({ ...value, costDollars: (value.costMinor / 100).toFixed(2) }); } setLoaded(true); }).catch(error => setLoadError(error instanceof Error ? error.message : 'The relocation record could not be read.'));
   }, [bookingId]);
+  useEffect(() => { load(); }, [load]);
 
   async function save(status: string) {
     setBusy(true); setFeedback(null);
@@ -47,6 +52,11 @@ export default function RelocationPanel({ bookingId }: { bookingId: string }) {
   const next = !state ? 'requested' : state.status === 'requested' ? 'arranged' : state.status === 'arranged' ? 'transferred' : state.status === 'transferred' ? 'completed' : null;
   const currentIndex = state ? STEPS.indexOf(state.status as typeof STEPS[number]) : -1;
   const locked = state?.status === 'completed';
+
+  // Until the record is read, "Not started" could be wrong and a step could not be recorded against it.
+  if (!loaded) return loadError
+    ? <WorkspaceError title="Relocation could not be loaded" message={loadError} onRetry={load} />
+    : <p role="status" className="text-sm text-muted-foreground">Loading relocation…</p>;
 
   return (
     <div className="space-y-5">

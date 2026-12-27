@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ActionMessage, CheckboxField, Field, FieldInput, FormGrid, FormNote, NativeSelect, type Feedback } from '@/features/platform/components/Form';
 import { StatusPill, Tag } from '@/features/platform/components/StatusPill';
-import { WorkspaceEmpty } from '@/features/platform/components/WorkspaceControls';
+import { WorkspaceEmpty, WorkspaceError } from '@/features/platform/components/WorkspaceControls';
 import { formatDateTime, humanize } from '@/features/platform/lib/format';
 import { getStayServices, saveStayService } from '../actions';
 import { unwrapAction } from '@/features/platform/lib/actionOutcome';
@@ -19,7 +19,9 @@ const CATEGORIES = ['guest_request', 'incident', 'lost_found', 'wake_up', 'house
 export function StayServiceDesk({ bookingId, rooms = [], staff = [] }: { bookingId?: string; rooms?: Array<{ id: string; roomNumber: string }>; staff?: Array<{ id: string; name: string }> }) {
   const [showClosed, setShowClosed] = React.useState(false);
   const [services, setServices] = React.useState<Service[]>([]);
-  const [loaded, setLoaded] = React.useState(false);
+  const [read, setRead] = React.useState<'loading' | 'done' | 'failed'>('loading');
+  const [readError, setReadError] = React.useState('');
+  const latestRead = React.useRef(0);
   const [roomId, setRoomId] = React.useState('');
   const [category, setCategory] = React.useState('guest_request');
   const [title, setTitle] = React.useState('');
@@ -32,9 +34,14 @@ export function StayServiceDesk({ bookingId, rooms = [], staff = [] }: { booking
   const attempts = React.useRef(new Map<string, string>());
 
   const refresh = React.useCallback(async () => {
-    try { setServices(await getStayServices({ bookingId })); }
-    catch (error) { setFeedback({ tone: 'error', text: error instanceof Error ? error.message : 'Could not load service cases.' }); }
-    finally { setLoaded(true); }
+    const request = ++latestRead.current;
+    setRead('loading');
+    try {
+      const found = await getStayServices({ bookingId });
+      if (request === latestRead.current) { setServices(found); setRead('done'); }
+    } catch (error) {
+      if (request === latestRead.current) { setReadError(error instanceof Error ? error.message : 'Could not load service cases.'); setRead('failed'); }
+    }
   }, [bookingId]);
   React.useEffect(() => { refresh(); }, [refresh]);
 
@@ -99,13 +106,14 @@ export function StayServiceDesk({ bookingId, rooms = [], staff = [] }: { booking
 
       <div className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-semibold">Cases <span className="font-normal text-muted-foreground">({active.length})</span></p>
+          <p className="text-sm font-semibold">Cases {read === 'done' ? <span className="font-normal text-muted-foreground">({active.length})</span> : null}</p>
           <CheckboxField checked={showClosed} onChange={setShowClosed} label="Include closed history" className="text-xs" />
         </div>
         <Field label="Resolution evidence" htmlFor={`service-resolution-${bookingId || 'room'}`} hint="Used when you resolve a case below — at least 3 characters.">
           <FieldInput id={`service-resolution-${bookingId || 'room'}`} aria-label="Service resolution evidence" placeholder="Fulfillment, incident resolution, custody or handover evidence" value={resolution} onChange={event => setResolution(event.target.value)} />
         </Field>
         <ActionMessage feedback={feedback} />
+        {read === 'failed' ? <WorkspaceError title={active.length ? 'These cases may be out of date' : 'Service cases could not be loaded'} message={readError} onRetry={refresh} /> : null}
         {active.length ? (
           <ul className="divide-y rounded-lg border">
             {active.map(service => {
@@ -139,9 +147,9 @@ export function StayServiceDesk({ bookingId, rooms = [], staff = [] }: { booking
               );
             })}
           </ul>
-        ) : (
+        ) : read === 'failed' ? null : (
           <div className="rounded-lg border border-dashed">
-            <WorkspaceEmpty compact title={loaded ? 'No open service cases' : 'Loading service cases'} description={loaded ? 'Requests, incidents and lost property recorded here stay with the stay or room.' : 'Fetching cases for this stay.'} icon={BellRing} />
+            <WorkspaceEmpty compact title={read === 'done' ? 'No open service cases' : 'Loading service cases'} description={read === 'done' ? 'Requests, incidents and lost property recorded here stay with the stay or room.' : 'Fetching cases for this stay.'} icon={BellRing} />
           </div>
         )}
       </div>
