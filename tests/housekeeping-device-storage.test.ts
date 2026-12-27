@@ -35,7 +35,8 @@ const room = (assignedTo: Person | null, revision = 1, id = 'task-1') => ({
 /** Dispatch with its staff loaded; `queued` is what an earlier visit left on this device, `answers` the server's replies. */
 async function dispatch(first: any[], loaded: Person[], { queued = [] as any[] | string, answers = [] as any[] } = {}) {
   let tasks = first, index = 0, changed = false
-  const device = { full: false }
+  /** `fullOnceSending`: storage fills up while an update is on its way, after it was recorded as being sent. */
+  const device = { full: false, fullOnceSending: false }
   const slots: any[] = [], stored = new Map([[KEY, typeof queued === 'string' ? queued : JSON.stringify(queued)]]), sent: any[] = []
   let effects: Array<() => unknown> = []
   const React = {
@@ -57,7 +58,7 @@ async function dispatch(first: any[], loaded: Person[], { queued = [] as any[] |
     '@/features/platform/components/StatusPill': { StatusPill: 'i' },
     '@/features/platform/components/Surface': { Callout: 'div' },
     '@/features/platform/lib/format': { humanize: (value: string) => value },
-    '../actions': { getHousekeepingStaffCapabilities: async () => ({ staff: loaded }), updateHousekeepingTaskAction: async (...args: unknown[]) => { sent.push(args); return answers.shift() ?? { ok: true, data: {} } } },
+    '../actions': { getHousekeepingStaffCapabilities: async () => ({ staff: loaded }), updateHousekeepingTaskAction: async (...args: unknown[]) => { sent.push(args); if (device.fullOnceSending) device.full = true; return answers.shift() ?? { ok: true, data: {} } } },
     '@/features/platform/lib/actionOutcome': compile('features/platform/lib/actionOutcome.ts', {}),
     '@/features/keystone/workforce/inspectionChecklist': compile('features/keystone/workforce/inspectionChecklist.ts', {}),
   }, { localStorage: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { if (device.full) throw new Error('QuotaExceededError'); stored.set(key, value) } } })
@@ -121,16 +122,27 @@ test('a sent update whose saved copy cannot be removed is reported as sent, stay
   const ui = await dispatch([room(null), room(null, 1, 'task-2')], [ana, ben])
   for (const [task, person] of [['task-1', 'ana'], ['task-2', 'ben']]) { ui.choose(task); ui.assign(person); await ui.press(SAVE) }
   const saved = ui.stored()
-  ui.device.full = true
+  ui.device.fullOnceSending = true
   await ui.press(SEND)
   assert.match(ui.message(), /Room 101 · deep_clean was sent, but .* still listed/)
-  assert.deepEqual([ui.sent.length, ui.stored(), ui.rows()], [1, saved, 2])
-  ui.device.full = false
+  assert.deepEqual([ui.sent.length, ui.stored(), ui.rows()], [1, [{ ...saved[0], unconfirmed: true }, saved[1]], 2])
+  ui.device.full = ui.device.fullOnceSending = false
   await ui.press(SEND)
   assert.match(ui.message(), /^All saved updates were sent/)
   assert.deepEqual(ui.sent.slice(1), saved.map((item: any) => [item.taskId, item.status, item.options]))
   assert.equal(ui.sent[1][2].idempotencyKey, ui.sent[0][2].idempotencyKey)
   assert.deepEqual([ui.stored(), ui.rows()], [[], 0])
+})
+
+test('with storage already full, a saved update is not sent, because it could not be recorded as being sent', async () => {
+  const ui = await dispatch([room(null)], [ana])
+  ui.choose('task-1'); ui.assign('ana')
+  await ui.press(SAVE)
+  const saved = ui.stored()
+  ui.device.full = true
+  await ui.press(SEND)
+  assert.match(ui.message(), /^Room 101 · deep_clean was not sent\. This device could not record/)
+  assert.deepEqual([ui.sent.length, ui.stored(), ui.rows()], [0, saved, 1])
 })
 
 test('a discard this device cannot store says so and keeps the update listed', async () => {

@@ -35,7 +35,8 @@ const room = (assignedTo: Person | null, revision = 1, id = 'task-1') => ({
 /** Dispatch with its staff loaded; `queued` is what an earlier visit left on this device, `answers` the server's replies. */
 async function dispatch(first: any[], loaded: Person[], { queued = [] as any[] | string, answers = [] as any[] } = {}) {
   let tasks = first, latest: any[] | null = null, refreshes = 0, index = 0, changed = false
-  const device = { full: false }
+  /** `fullOnceSending`: storage fills up while an update is on its way, after it was recorded as being sent. */
+  const device = { full: false, fullOnceSending: false }
   const slots: any[] = [], stored = new Map([[KEY, typeof queued === 'string' ? queued : JSON.stringify(queued)]]), sent: any[] = []
   let effects: Array<() => unknown> = []
   const React = {
@@ -57,7 +58,7 @@ async function dispatch(first: any[], loaded: Person[], { queued = [] as any[] |
     '@/features/platform/components/StatusPill': { StatusPill: 'i' },
     '@/features/platform/components/Surface': { Callout: 'div' },
     '@/features/platform/lib/format': { humanize: (value: string) => value },
-    '../actions': { getHousekeepingStaffCapabilities: async () => ({ staff: loaded }), updateHousekeepingTaskAction: async (...args: unknown[]) => { sent.push(args); const answer = await answers.shift(); if (answer instanceof Error) throw answer; return answer ?? { ok: true, data: {} } } },
+    '../actions': { getHousekeepingStaffCapabilities: async () => ({ staff: loaded }), updateHousekeepingTaskAction: async (...args: unknown[]) => { sent.push(args); if (device.fullOnceSending) device.full = true; const answer = await answers.shift(); if (answer instanceof Error) throw answer; return answer ?? { ok: true, data: {} } } },
     '@/features/platform/lib/actionOutcome': compile('features/platform/lib/actionOutcome.ts', {}),
     '@/features/keystone/workforce/inspectionChecklist': compile('features/keystone/workforce/inspectionChecklist.ts', {}),
   }, { localStorage: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { if (device.full) throw new Error('QuotaExceededError'); stored.set(key, value) } } })
@@ -145,7 +146,7 @@ test('when the second update gets no answer, the first shows as applied and the 
 test('an accepted update whose saved copy is stuck also brings the refresh, and is not counted as an earlier one', async () => {
   const ui = await sending(yes)
   ui.choose('task-1')
-  ui.device.full = true
+  ui.device.fullOnceSending = true
   await ui.press(SEND)
   assert.deepEqual([ui.refreshes(), ui.assignee(), ui.sent.length], [1, 'ana', 1])
   assert.match(ui.message(), /^The update for Room 101 · deep_clean was sent, but/)
