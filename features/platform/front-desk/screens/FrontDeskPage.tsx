@@ -237,16 +237,29 @@ export function FrontDeskPage() {
   const handleRoomAssignment = React.useCallback(async (bookingId: string, roomId: string) => {
     try {
       const response = await assignFrontDeskRoom(bookingId, roomId, attemptKey(`assign:${bookingId}:${roomId}`));
+      const savedRooms = response.ok ? ((response.data?.roomAssignments || []) as NonNullable<FrontDeskReservationItem['roomAssignments']>).flatMap(item => item.room ? [item.room] : []) : [];
+      const savedRoom = savedRooms.find(room => room.id === roomId);
+      if (savedRoom) {
+        // Show the saved room now; the refresh below may fail and leave the guest looking unassigned.
+        setReservations(current => current.map(item => item.id === bookingId ? { ...item, roomNumber: savedRoom.roomNumber, roomStatus: savedRoom.status || null } : item));
+        setAvailableRooms(current => current.filter(room => room.id !== roomId));
+      }
       await fetchFrontDeskData();
       if (!response.ok) {
         toast.error('Unable to assign room', { description: response.message });
         return;
       }
       attemptKeys.current.delete(`assign:${bookingId}:${roomId}`);
+      // Repeating an earlier unanswered request returns the booking as it is now, which may be another room.
+      if (savedRooms.length && !savedRoom) {
+        toast.error('Room not changed', { description: `This guest is in Room ${savedRooms[0].roomNumber}. Choose the room again to move them.` });
+        return;
+      }
       toast.success('Room Assigned', { description: 'The reservation now has a ready room assigned.' });
     } catch (error) {
       console.error('Failed to assign room:', error);
-      toast.error('Unable to assign room', { description: error instanceof Error ? error.message : 'Room assignment failed.' });
+      await fetchFrontDeskData();
+      toast.error('No answer about this room', { description: 'It may have been assigned. Check the guest\u2019s room before trying again.' });
     }
   }, [fetchFrontDeskData]);
 

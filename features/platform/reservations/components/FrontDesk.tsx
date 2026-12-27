@@ -130,7 +130,8 @@ export function FrontDesk({
   const [search, setSearch] = React.useState('');
   const [view, setView] = React.useState<View>('arrivals');
   const [workspaceId, setWorkspaceId] = React.useState<string | null>(null);
-  const [pending, setPending] = React.useState<string | null>(null);
+  // Every action still waiting for an answer; one guest's answer must not unlock another guest's buttons.
+  const [pending, setPending] = React.useState<string[]>([]);
   const [selectedRoomByReservation, setSelectedRoomByReservation] = React.useState<Record<string, string>>({});
   const [modificationResolutionByReservation, setModificationResolutionByReservation] = React.useState<Record<string, Resolution>>({});
 
@@ -175,8 +176,8 @@ export function FrontDesk({
   const arrivedToday = arrivals.filter((reservation) => reservation.status === 'checked_in').length;
 
   const run = async (key: string, action: () => Promise<void> | void) => {
-    setPending(key);
-    try { await action(); } finally { setPending(null); }
+    setPending((prev) => [...prev, key]);
+    try { await action(); } finally { setPending((prev) => prev.filter((item) => item !== key)); }
   };
 
   const handleStatusChange = (id: string, status: FrontDeskStatus) => run(`${id}:${status}`, async () => { if (onStatusChange) await onStatusChange(id, status); });
@@ -220,6 +221,8 @@ export function FrontDesk({
     if (!onAssignRoom || !selectedRoomId) return;
     await onAssignRoom(reservationId, selectedRoomId);
     setSelectedRoomByReservation((prev) => {
+      // A different room chosen while this one was being saved stays chosen.
+      if (prev[reservationId] !== selectedRoomId) return prev;
       const next = { ...prev };
       delete next[reservationId];
       return next;
@@ -236,7 +239,7 @@ export function FrontDesk({
       value={selectedRoomByReservation[reservation.id] || ''}
       onChange={(roomId) => setSelectedRoomByReservation((prev) => ({ ...prev, [reservation.id]: roomId }))}
       onAssign={() => handleAssignRoom(reservation.id)}
-      busy={pending === `${reservation.id}:assign`}
+      busy={pending.includes(`${reservation.id}:assign`)}
       compact={compact}
     />
   );
@@ -315,7 +318,7 @@ export function FrontDesk({
                 onChange={(updates) => updateModificationResolution(reservation, updates)}
                 onApprove={onResolveModification ? () => handleResolveModification(reservation, 'approved') : undefined}
                 onDecline={onResolveModification ? () => handleResolveModification(reservation, 'declined') : undefined}
-                busy={pending?.startsWith(`${reservation.id}:`) || false}
+                busy={pending.some((key) => key.startsWith(`${reservation.id}:`))}
                 onOpen={() => setWorkspaceId(reservation.id)}
               />
             ) : (
@@ -461,14 +464,14 @@ function QueueRow({
 }: {
   reservation: FrontDeskReservation;
   view: Exclude<View, 'requests'>;
-  pending: string | null;
+  pending: string[];
   roomControl: React.ReactNode;
   onStatusChange: (id: string, status: FrontDeskStatus) => void;
   onCancel?: () => void;
   onOpenFolio?: () => void;
   onOpenWorkspace: () => void;
 }) {
-  const busy = pending?.startsWith(`${reservation.id}:`) || false;
+  const busy = pending.some((key) => key.startsWith(`${reservation.id}:`));
   const balance = Number(reservation.balanceDue || 0);
 
   let primary: React.ReactNode = null;
@@ -637,20 +640,25 @@ function RoomAssigner({
       </div>
     );
   }
+  // A refresh can take the chosen room off the list. The picker then shows no choice, so there must be none to send.
+  const chosen = compatibleRooms.some((room) => room.id === value) ? value : '';
   return (
-    <div className={cn('flex min-w-0 gap-1.5', compact ? 'max-w-[15rem]' : 'max-w-sm')}>
-      <NativeSelect
-        aria-label={`Ready room for ${reservation.guestName}`}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn('flex-1', compact && '[&_select]:h-8')}
-      >
-        <option value="">{compact ? 'Assign room…' : 'Select a ready room'}</option>
-        {compatibleRooms.map((room) => <option key={room.id} value={room.id}>Room {room.roomNumber}{room.roomType?.name ? ` · ${room.roomType.name}` : ''}</option>)}
-      </NativeSelect>
-      <Button size="sm" variant="outline" className={compact ? 'h-8' : 'h-9'} onClick={onAssign} disabled={!value || busy}>
-        {reservation.status === 'checked_in' ? 'Move' : 'Assign'}
-      </Button>
+    <div className={compact ? 'max-w-[15rem]' : 'max-w-sm'}>
+      <div className="flex min-w-0 gap-1.5">
+        <NativeSelect
+          aria-label={`Ready room for ${reservation.guestName}`}
+          value={chosen}
+          onChange={(event) => onChange(event.target.value)}
+          className={cn('flex-1', compact && '[&_select]:h-8')}
+        >
+          <option value="">{compact ? 'Assign room…' : 'Select a ready room'}</option>
+          {compatibleRooms.map((room) => <option key={room.id} value={room.id}>Room {room.roomNumber}{room.roomType?.name ? ` · ${room.roomType.name}` : ''}</option>)}
+        </NativeSelect>
+        <Button size="sm" variant="outline" className={compact ? 'h-8' : 'h-9'} onClick={onAssign} disabled={!chosen || busy}>
+          {reservation.status === 'checked_in' ? 'Move' : 'Assign'}
+        </Button>
+      </div>
+      {value && !chosen && !busy ? <p role="status" className="mt-1 text-xs text-amber-700 dark:text-amber-400">The room you chose is no longer ready. Choose another.</p> : null}
     </div>
   );
 }
