@@ -37,7 +37,9 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
   const [feedback, setFeedback] = React.useState<Feedback>(null);
   const [busy, setBusy] = React.useState(false);
   // The saved update that stopped the last send, by its own key: a room can have several. Kept for display only.
-  const [refused, setRefused] = React.useState<{ key: string; reason: string; feedback: Feedback } | null>(null);
+  const [refused, setRefused] = React.useState<{ key: string; reason: string } | null>(null);
+  // Why the last send stopped. Apart from `feedback`, which a newer version of the open task clears or replaces.
+  const [sendProblem, setSendProblem] = React.useState<Feedback>(null);
   const [loadedStaff, setLoadedStaff] = React.useState<typeof staff | null>(null);
   const [staffRead, setStaffRead] = React.useState<'loading' | 'failed' | 'retrying' | 'done'>('loading');
   // Until the staff request succeeds, use the staff the page loaded with its tasks; both follow the same eligibility.
@@ -99,6 +101,7 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
 
   async function queue(complete: boolean) {
     const task = selectedTask; if (!task) return;
+    setSendProblem(null);
     if (!task.updatedAt) { setFeedback({ tone: 'error', text: 'Refresh task data before queuing an offline update.' }); return; }
     if (complete && requiresInspectionChecklist(task) && !inspected) { setFeedback({ tone: 'error', text: 'Record the room safety, cleanliness and repair checks before inspection completion.' }); return; }
     const item: Pending = { taskId, status: complete ? 'completed' : task.status, options: { assignedToId: staffId || null, notes: `${inspected && requiresInspectionChecklist(task) ? `${INSPECTION_CHECKLIST_NOTE} ` : ''}${notes}`.trim(), idempotencyKey: crypto.randomUUID(), expectedStatus: task.status, expectedUpdatedAt: task.updatedAt } };
@@ -116,7 +119,8 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
   }
 
   async function sync() {
-    setBusy(true); setRefused(null); let remaining = [...pending];
+    setBusy(true); setRefused(null); setSendProblem(null); setFeedback(null); let remaining = [...pending], confirmed = 0;
+    const earlier = () => confirmed ? ` ${confirmed} earlier update${confirmed === 1 ? ' was' : 's were'} sent.` : '';
     try {
       for (const item of pending) {
         if (!item.options.expectedUpdatedAt) throw new Error(TOO_OLD);
@@ -126,7 +130,7 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
         const result = await updateHousekeepingTaskAction(item.taskId, item.status, item.options).catch(() => null);
         if (!result || (!result.ok && NO_ANSWER.test(result.message))) {
           setPending(unconfirmed);
-          setFeedback({ tone: 'error', text: `No answer came back for ${taskLabel(item.taskId)}, so it may already have been applied. Refresh tasks to check. Sending it again will not apply it twice.` });
+          setSendProblem({ tone: 'error', text: `No answer came back for ${taskLabel(item.taskId)}, so it may already have been applied. Refresh tasks to check. Sending it again will not apply it twice.${earlier()}` });
           return;
         }
         // A stated refusal settles this attempt. An update left unconfirmed by an earlier one stays marked.
@@ -134,16 +138,20 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
         unwrapAction(result);
         remaining = remaining.filter(candidate => candidate.options.idempotencyKey !== item.options.idempotencyKey);
         // The server recognises an update it has already applied, so sending the leftover copy again is safe.
-        if (!savePending(remaining)) { setPending(unconfirmed); setFeedback({ tone: 'error', text: `The update for ${taskLabel(item.taskId)} was sent, but this device could not remove its saved copy, so it is still listed. Sending it again will not apply it twice.` }); return; }
+        if (!savePending(remaining)) { setPending(unconfirmed); setSendProblem({ tone: 'error', text: `The update for ${taskLabel(item.taskId)} was sent, but this device could not remove its saved copy, so it is still listed. Sending it again will not apply it twice.${earlier()}` }); confirmed++; return; }
+        confirmed++;
       }
-      setFeedback({ tone: 'success', text: 'All saved updates were sent.' }); onRefresh();
+      setFeedback({ tone: 'success', text: 'All saved updates were sent.' });
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Sending failed.';
       // Updates are sent from the top and accepted ones removed, so the first one left is the one that stopped here.
-      const message: Feedback = { tone: 'error', text: `${reason} The remaining updates stay on this device.` };
-      if (remaining.length) setRefused({ key: remaining[0].options.idempotencyKey, reason, feedback: message });
-      setFeedback(message);
-    } finally { setBusy(false); }
+      if (remaining.length) setRefused({ key: remaining[0].options.idempotencyKey, reason });
+      setSendProblem({ tone: 'error', text: `${reason}${earlier()} The remaining updates stay on this device.` });
+    } finally {
+      setBusy(false);
+      // Also when sending stopped partway: the updates already accepted have changed their tasks.
+      if (confirmed) onRefresh();
+    }
   }
 
   // The staff list can be loading, unavailable, or no longer include the assignee. Without an option of their own the
@@ -171,8 +179,8 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
     : 'Refresh tasks and review the task and the reason before sending again. Discard this copy only if it is no longer needed.';
   // Built from the list as it is now, so the message never points to a row that has been discarded.
   const refusedIndex = pending.findIndex(item => item.options.idempotencyKey === refused?.key);
-  const shownFeedback = !feedback || feedback !== refused?.feedback ? feedback : refusedIndex < 0 ? null
-    : { ...feedback, text: `${feedback.text} Sending stopped at ${taskLabel(pending[refusedIndex].taskId)}. ${untriedText(pending.length - refusedIndex - 1)}What to do is shown on its row below.` };
+  const shownProblem = !sendProblem || !refused ? sendProblem : refusedIndex < 0 ? null
+    : { ...sendProblem, text: `${sendProblem.text} Sending stopped at ${taskLabel(pending[refusedIndex].taskId)}. ${untriedText(pending.length - refusedIndex - 1)}What to do is shown on its row below.` };
   const unconfirmedCount = pending.filter(item => item.unconfirmed).length;
 
   return (
@@ -195,7 +203,7 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
 
       <FormGrid columns={3}>
         <Field label="Open task" htmlFor="dispatch-task">
-          <NativeSelect id="dispatch-task" aria-label="Housekeeping task" value={taskId} onChange={event => { noteUnsaved.current = false; setTaskId(event.target.value); setStaffId(tasks.find(task => task.id === event.target.value)?.assignedTo?.id || ''); }}>
+          <NativeSelect id="dispatch-task" aria-label="Housekeeping task" value={taskId} onChange={event => { noteUnsaved.current = false; setSendProblem(null); setTaskId(event.target.value); setStaffId(tasks.find(task => task.id === event.target.value)?.assignedTo?.id || ''); }}>
             <option value="">Select open task</option>
             {openTasks.map(task => <option key={task.id} value={task.id}>Room {task.room?.roomNumber} · {humanize(task.taskType)} · {humanize(task.status)}</option>)}
           </NativeSelect>
@@ -219,7 +227,8 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
         <Button type="button" size="sm" disabled={busy || !pending.length} onClick={sync}><CloudUpload aria-hidden="true" />Send {pending.length} saved</Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { if (staffRead === 'failed') retryStaff(); onRefresh(); }}><RefreshCw aria-hidden="true" />Refresh tasks</Button>
       </div>
-      <ActionMessage feedback={shownFeedback} />
+      <ActionMessage feedback={shownProblem} />
+      <ActionMessage feedback={feedback} />
 
       {pending.length ? (
         <ul className="divide-y rounded-lg border">
