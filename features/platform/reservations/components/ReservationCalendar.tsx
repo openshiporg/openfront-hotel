@@ -212,8 +212,8 @@ export function ReservationCalendar({
   const [selectedReservationId, setSelectedReservationId] = React.useState<string | null>(null);
   const [manualCheckIn, setManualCheckIn] = React.useState('');
   const [manualCheckOut, setManualCheckOut] = React.useState('');
-  const [savingDates, setSavingDates] = React.useState(false);
-  const [actionPending, setActionPending] = React.useState<string | null>(null);
+  // Every change still waiting for an answer, per reservation: one guest's wait must not lock or unlock another's.
+  const [waiting, setWaiting] = React.useState<Array<{ id: string; kind: 'dates' | 'action' }>>([]);
   const [search, setSearch] = React.useState(initialSearch);
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [roomTypeFilter, setRoomTypeFilter] = React.useState('all');
@@ -388,6 +388,17 @@ export function ReservationCalendar({
   }).length;
 
   const selectedReservation = internalReservations.find((reservation) => reservation.id === selectedReservationId);
+  // A stay that leaves the calendar closes its details; they must not open again by themselves on a later read.
+  const selectionGone = Boolean(selectedReservationId) && !selectedReservation;
+  React.useEffect(() => { if (selectionGone) setSelectedReservationId(null); }, [selectionGone]);
+  const selectedWaiting = waiting.filter((entry) => entry.id === selectedReservationId);
+  const actionPending = selectedWaiting.length > 0;
+  const savingDates = selectedWaiting.some((entry) => entry.kind === 'dates');
+  const wait = async (id: string, kind: 'dates' | 'action', action: () => Promise<void> | void) => {
+    const entry = { id, kind };
+    setWaiting((prev) => [...prev, entry]);
+    try { await action(); } catch { /* The page reports the refusal. */ } finally { setWaiting((prev) => prev.filter((item) => item !== entry)); }
+  };
   const selectedCheckInDate = selectedReservation?.checkInDate;
   const selectedCheckOutDate = selectedReservation?.checkOutDate;
   React.useEffect(() => {
@@ -414,18 +425,14 @@ export function ReservationCalendar({
       date.setUTCFullYear(year, month - 1, day);
       return date.toISOString();
     };
-    setSavingDates(true);
-    try {
-      await onUpdateStayDates(selectedReservation.id, withDate(selectedReservation.checkInDate, manualCheckIn), withDate(selectedReservation.checkOutDate, manualCheckOut));
-    } finally {
-      setSavingDates(false);
-    }
+    await wait(selectedReservation.id, 'dates', () => onUpdateStayDates(selectedReservation.id, withDate(selectedReservation.checkInDate, manualCheckIn), withDate(selectedReservation.checkOutDate, manualCheckOut)));
   };
 
   const handleStartDrag = (event: React.MouseEvent, reservation: ReservationCalendarReservation, mode: 'move' | 'resize-start' | 'resize-end') => {
+    // A drag released off its bar leaves no click behind; the next press is a new one, on any stay.
+    suppressClickRef.current = false;
     if (event.button !== 0 || !DATE_AMENDABLE_STATUSES.has(reservation.status)) return;
     event.stopPropagation();
-    suppressClickRef.current = false;
     setDraggingId(reservation.id);
     dragStateRef.current = {
       id: reservation.id,
@@ -439,8 +446,7 @@ export function ReservationCalendar({
 
   const handleStatusChange = async (reservationId: string, status: ReservationStatus) => {
     if (!onStatusChange) return;
-    setActionPending(status);
-    try { await onStatusChange(reservationId, status); } catch { /* The page reports the refusal. */ } finally { setActionPending(null); }
+    await wait(reservationId, 'action', () => onStatusChange(reservationId, status));
   };
 
   const clearFilters = () => { setSearch(''); setStatusFilter('all'); setRoomTypeFilter('all'); setChannelFilter('all'); };
@@ -645,28 +651,28 @@ export function ReservationCalendar({
                     <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                       <Field label="Arrival" htmlFor="manualCheckIn"><FieldInput id="manualCheckIn" type="date" value={manualCheckIn} onChange={(event) => setManualCheckIn(event.target.value)} /></Field>
                       <Field label="Departure" htmlFor="manualCheckOut"><FieldInput id="manualCheckOut" type="date" value={manualCheckOut} onChange={(event) => setManualCheckOut(event.target.value)} /></Field>
-                      <Button size="sm" variant="outline" className="h-9" onClick={saveManualStayDates} disabled={savingDates || !manualCheckIn || !manualCheckOut}>{savingDates ? 'Saving…' : 'Save dates'}</Button>
+                      <Button size="sm" variant="outline" className="h-9" onClick={saveManualStayDates} disabled={actionPending || !manualCheckIn || !manualCheckOut}>{savingDates ? 'Saving…' : 'Save dates'}</Button>
                     </div>
                   </SubSection>
                 ) : null}
 
                 <SubSection title="Actions">
                   <div className="flex flex-wrap gap-2">
-                    {selectedReservation.status === 'pending' ? <Button size="sm" disabled={Boolean(actionPending)} onClick={() => handleStatusChange(selectedReservation.id, 'confirmed')}><CheckCircle2 aria-hidden="true" />Confirm reservation</Button> : null}
+                    {selectedReservation.status === 'pending' ? <Button size="sm" disabled={actionPending} onClick={() => handleStatusChange(selectedReservation.id, 'confirmed')}><CheckCircle2 aria-hidden="true" />Confirm reservation</Button> : null}
                     {selectedReservation.status === 'confirmed' ? (
                       <>
-                        <Button size="sm" disabled={Boolean(actionPending)} onClick={() => handleStatusChange(selectedReservation.id, 'checked_in')}><LogIn aria-hidden="true" />Check in</Button>
-                        <Button size="sm" variant="outline" disabled={Boolean(actionPending)} onClick={() => handleStatusChange(selectedReservation.id, 'no_show')}><UserRoundX aria-hidden="true" />Mark no-show</Button>
+                        <Button size="sm" disabled={actionPending} onClick={() => handleStatusChange(selectedReservation.id, 'checked_in')}><LogIn aria-hidden="true" />Check in</Button>
+                        <Button size="sm" variant="outline" disabled={actionPending} onClick={() => handleStatusChange(selectedReservation.id, 'no_show')}><UserRoundX aria-hidden="true" />Mark no-show</Button>
                       </>
                     ) : null}
-                    {selectedReservation.status === 'checked_in' ? <Button size="sm" disabled={Boolean(actionPending)} onClick={() => handleStatusChange(selectedReservation.id, 'checked_out')}><LogOut aria-hidden="true" />Check out</Button> : null}
+                    {selectedReservation.status === 'checked_in' ? <Button size="sm" disabled={actionPending} onClick={() => handleStatusChange(selectedReservation.id, 'checked_out')}><LogOut aria-hidden="true" />Check out</Button> : null}
                     <Button size="sm" variant="outline" asChild><Link href={`/dashboard/platform/folios?bookingId=${selectedReservation.id}`}><ReceiptText aria-hidden="true" />Open folio</Link></Button>
                     <Button size="sm" variant="ghost" asChild><Link href={`/dashboard/bookings/${selectedReservation.id}`}>Reservation record</Link></Button>
                   </div>
                   {['pending', 'confirmed'].includes(selectedReservation.status) && onCancel ? (
                     <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-rose-500/25 bg-rose-500/[0.04] px-3 py-2.5">
                       <p className="text-xs text-rose-900 dark:text-rose-200">Cancelling applies the reservation&apos;s snapshotted refund policy.</p>
-                      <Button size="sm" variant="destructive" onClick={() => onCancel(selectedReservation.id)}><XCircle aria-hidden="true" />Cancel</Button>
+                      <Button size="sm" variant="destructive" disabled={actionPending} onClick={() => wait(selectedReservation.id, 'action', () => onCancel(selectedReservation.id))}><XCircle aria-hidden="true" />Cancel</Button>
                     </div>
                   ) : null}
                 </SubSection>

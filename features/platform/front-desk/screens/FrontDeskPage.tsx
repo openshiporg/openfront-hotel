@@ -70,6 +70,12 @@ interface FrontDeskResponse {
   };
 }
 
+// An answer can arrive while another guest is being served, so every message names its reservation.
+function about(reservations: Array<{ id: string; guestName: string; confirmationNumber: string }>, bookingId: string) {
+  const item = reservations.find(entry => entry.id === bookingId);
+  return item ? `${item.guestName} · ${item.confirmationNumber}` : 'Reservation';
+}
+
 export function FrontDeskPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -163,37 +169,46 @@ export function FrontDeskPage() {
     return attemptKeys.current.get(intent)!;
   };
 
+  // Show what was saved now; the refresh that follows may fail.
+  const showStatus = (bookingId: string, status?: string) => { if (status) setReservations(current => current.map(item => item.id === bookingId ? { ...item, status: status as FrontDeskStatus } : item)); };
+  const noAnswer = (label: string) => toast.error('No answer about this reservation', { description: `${label}: it may have been saved. Check it before trying again.` });
+
   const handleStatusChange = React.useCallback(async (bookingId: string, status: FrontDeskStatus) => {
+    const label = about(reservations, bookingId);
     try {
       const response = await updateFrontDeskBookingStatus(bookingId, status, attemptKey(`status:${bookingId}:${status}`));
+      if (response.ok) showStatus(bookingId, response.data.status);
       await fetchFrontDeskData();
       if (!response.ok) {
-        toast.error('Unable to update reservation', { description: response.message });
+        toast.error('Unable to update reservation', { description: `${label}: ${response.message}` });
         return;
       }
       const savedStatus = response.data.status;
-      toast.success('Reservation Updated', { description: savedStatus === 'cancellation_pending' ? 'No-show policy was applied; the provider refund is pending.' : `Status set to ${savedStatus.replaceAll('_', ' ')}.` });
+      toast.success('Reservation Updated', { description: savedStatus === 'cancellation_pending' ? `${label}: no-show policy was applied; the provider refund is pending.` : `${label}: status set to ${savedStatus.replaceAll('_', ' ')}.` });
     } catch (error) {
       console.error('Failed to update booking status:', error);
-      toast.error('Unable to update reservation', { description: error instanceof Error ? error.message : 'Unable to update reservation status.' });
+      await fetchFrontDeskData();
+      noAnswer(label);
     }
-  }, [fetchFrontDeskData]);
+  }, [fetchFrontDeskData, reservations]);
 
   const handleCancel = React.useCallback(async (bookingId: string) => {
     if (!window.confirm('Cancel this reservation and apply the booked refund policy?')) return;
+    const label = about(reservations, bookingId);
     try {
       const response = await cancelFrontDeskBooking(bookingId, attemptKey(`cancel:${bookingId}`));
+      if (response.ok) showStatus(bookingId, response.data?.status);
       await fetchFrontDeskData();
       if (!response.ok) {
-        toast.error('Cancellation refused', { description: response.message });
+        toast.error('Cancellation refused', { description: `${label}: ${response.message}` });
         return;
       }
-      toast.success('Cancellation recorded', { description: 'The cancellation policy was applied to the folio and the room is released.' });
-    } catch (error) {
+      toast.success('Cancellation recorded', { description: `${label}: the cancellation policy was applied to the folio and the room is released.` });
+    } catch {
       await fetchFrontDeskData();
-      toast.error('Cancellation refused', { description: error instanceof Error ? error.message : 'The reservation was not cancelled.' });
+      noAnswer(label);
     }
-  }, [fetchFrontDeskData]);
+  }, [fetchFrontDeskData, reservations]);
 
   const handleResolveModification = React.useCallback(async (
     bookingId: string,
@@ -202,6 +217,7 @@ export function FrontDeskPage() {
     checkOutDate?: string,
     staffNote?: string
   ) => {
+    const label = about(reservations, bookingId);
     try {
       const booking = reservations.find(item => item.id === bookingId);
       const preserveTime = (original: string | undefined, datePart: string | undefined) => {
@@ -221,16 +237,19 @@ export function FrontDeskPage() {
       });
       await fetchFrontDeskData();
       if (!response.ok) {
-        toast.error('Unable to resolve request', { description: response.message });
-        return;
+        toast.error('Unable to resolve request', { description: `${label}: ${response.message}` });
+        return false;
       }
       attemptKeys.current.delete(JSON.stringify({ bookingId, decision, checkInDate, checkOutDate, staffNote }));
       toast.success(decision === 'approved' ? 'Change request approved' : 'Change request declined', { description: decision === 'approved'
-          ? 'Reservation dates were updated and the request was recorded.'
-          : 'The guest request was marked as declined in staff notes.' });
+          ? `${label}: reservation dates were updated and the request was recorded.`
+          : `${label}: the guest request was marked as declined in staff notes.` });
+      return true;
     } catch (error) {
       console.error('Failed to resolve modification request:', error);
-      toast.error('Unable to resolve request', { description: error instanceof Error ? error.message : 'The guest change request could not be resolved.' });
+      await fetchFrontDeskData();
+      noAnswer(label);
+      return false;
     }
   }, [fetchFrontDeskData, reservations]);
 

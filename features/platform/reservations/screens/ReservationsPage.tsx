@@ -15,7 +15,6 @@ import {
   getReservationCalendarWorkspace,
   updateReservationStatusAction,
 } from '../actions';
-import { unwrapAction } from '@/features/platform/lib/actionOutcome';
 import { timeZoneLabel } from '@/features/platform/lib/format';
 
 type ReservationStatus =
@@ -86,6 +85,12 @@ function linkedDay(value: string | null | undefined) {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null;
 }
 
+// An answer can arrive while another guest's details are open, so every message names its reservation.
+function about(reservations: Array<{ id: string; guestName: string; confirmationNumber: string }>, bookingId: string) {
+  const item = reservations.find(entry => entry.id === bookingId);
+  return item ? `${item.guestName} · ${item.confirmationNumber}` : 'Reservation';
+}
+
 export function ReservationsPage() {
   const searchParams = useSearchParams();
   const [loading, setLoading] = React.useState(true);
@@ -102,6 +107,8 @@ export function ReservationsPage() {
       : { start, end });
   }, []);
 
+  const rangeRef = React.useRef(visibleRange);
+  rangeRef.current = visibleRange;
   // Each read is numbered; a slower response for a range the user has left is discarded.
   const latestRequest = React.useRef(0);
   React.useEffect(() => () => { latestRequest.current += 1; }, []);
@@ -110,8 +117,9 @@ export function ReservationsPage() {
     setLoading(true);
     setError(null);
     try {
-      const start = visibleRange.start.toISOString();
-      const end = visibleRange.end.toISOString();
+      // The range on screen now: an action started before the calendar moved reloads this one, not the old one.
+      const start = rangeRef.current.start.toISOString();
+      const end = rangeRef.current.end.toISOString();
       const data = await getReservationCalendarWorkspace(start, end) as ReservationCalendarResponse['hotelReservationCalendar'];
       if (requestId !== latestRequest.current) return;
 
@@ -146,50 +154,69 @@ export function ReservationsPage() {
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [visibleRange]);
+  }, []);
 
   React.useEffect(() => {
     fetchCalendarData();
-  }, [fetchCalendarData]);
+  }, [fetchCalendarData, visibleRange]);
+
+  // Show what was saved now; the reload that follows may fail.
+  const showSaved = (bookingId: string, saved: Partial<ReservationCalendarItem>) => setReservations(current => current.map(item => item.id === bookingId ? { ...item, ...saved } : item));
+  const noAnswer = (label: string) => toast.error('No answer about this reservation', { description: `${label}: it may have been saved. Check it before trying again.` });
 
   const handleUpdateStayDates = React.useCallback(async (bookingId: string, checkInDate: string, checkOutDate: string) => {
+    const label = about(reservations, bookingId);
     try {
-      unwrapAction(await amendReservationStayAction(bookingId, checkInDate, checkOutDate));
+      const response = await amendReservationStayAction(bookingId, checkInDate, checkOutDate);
+      if (response.ok) showSaved(bookingId, { checkInDate: response.data?.checkInDate || checkInDate, checkOutDate: response.data?.checkOutDate || checkOutDate });
+      // Put a dragged stay back on its last read dates now; the reload below may fail and leave the refused ones showing.
+      else setReservations(current => [...current]);
       await fetchCalendarData();
-      toast.success('Reservation dates updated', { description: 'The stay dates were saved and conflict-checked.' });
+      if (response.ok) toast.success('Reservation dates updated', { description: `${label}: the stay dates were saved and conflict-checked.` });
+      else toast.error('Unable to update dates', { description: `${label}: ${response.message}` });
     } catch (error) {
       console.error('Failed to update reservation dates:', error);
-      // Put a dragged stay back on its last read dates now; the reload below may fail and leave the refused ones showing.
       setReservations(current => [...current]);
       await fetchCalendarData();
-      toast.error('Unable to update dates', { description: error instanceof Error ? error.message : 'The reservation dates could not be saved.' });
+      noAnswer(label);
     }
-  }, [fetchCalendarData]);
+  }, [fetchCalendarData, reservations]);
 
   const handleStatusChange = React.useCallback(async (bookingId: string, status: ReservationStatus) => {
+    const label = about(reservations, bookingId);
     try {
-      const response = unwrapAction(await updateReservationStatusAction(bookingId, status));
+      const response = await updateReservationStatusAction(bookingId, status);
+      if (response.ok) showSaved(bookingId, { status: response.data.status });
       await fetchCalendarData();
-      const savedStatus = response.status;
-      toast.success('Reservation updated', { description: savedStatus === 'cancellation_pending' ? 'No-show policy was applied; the provider refund is pending.' : `Status saved as ${savedStatus.replaceAll('_', ' ')}.` });
-    } catch (error) {
+      if (!response.ok) {
+        toast.error('Status change refused', { description: `${label}: ${response.message}` });
+        return;
+      }
+      const savedStatus: string = response.data.status;
+      toast.success('Reservation updated', { description: savedStatus === 'cancellation_pending' ? `${label}: no-show policy was applied; the provider refund is pending.` : `${label}: status saved as ${savedStatus.replaceAll('_', ' ')}.` });
+    } catch {
       await fetchCalendarData();
-      toast.error('Status change refused', { description: error instanceof Error ? error.message : 'The lifecycle transition was not saved.' });
-      throw error;
+      noAnswer(label);
     }
-  }, [fetchCalendarData]);
+  }, [fetchCalendarData, reservations]);
 
   const handleCancel = React.useCallback(async (bookingId: string) => {
     if (!window.confirm('Cancel this reservation and apply its snapshotted refund policy?')) return;
+    const label = about(reservations, bookingId);
     try {
-      unwrapAction(await cancelReservationAction(bookingId));
+      const response = await cancelReservationAction(bookingId);
+      if (response.ok && response.data?.status) showSaved(bookingId, { status: response.data.status });
       await fetchCalendarData();
-      toast.success('Cancellation recorded', { description: 'The cancellation policy was applied to the folio and the room is released.' });
-    } catch (error) {
+      if (!response.ok) {
+        toast.error('Cancellation refused', { description: `${label}: ${response.message}` });
+        return;
+      }
+      toast.success('Cancellation recorded', { description: `${label}: the cancellation policy was applied to the folio and the room is released.` });
+    } catch {
       await fetchCalendarData();
-      toast.error('Cancellation refused', { description: error instanceof Error ? error.message : 'The cancellation was not saved.' });
+      noAnswer(label);
     }
-  }, [fetchCalendarData]);
+  }, [fetchCalendarData, reservations]);
 
   return (
     <PlatformPage

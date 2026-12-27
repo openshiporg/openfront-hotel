@@ -107,7 +107,7 @@ interface FrontDeskProps {
     checkInDate?: string,
     checkOutDate?: string,
     staffNote?: string
-  ) => Promise<void> | void;
+  ) => Promise<boolean | void> | boolean | void;
 }
 
 type View = 'arrivals' | 'not_arrived' | 'in_house' | 'departures' | 'requests';
@@ -182,8 +182,11 @@ export function FrontDesk({
 
   const handleStatusChange = (id: string, status: FrontDeskStatus) => run(`${id}:${status}`, async () => { if (onStatusChange) await onStatusChange(id, status); });
 
+  // What staff typed belongs to one request; a newer request from the same guest starts from its own dates.
+  const requestKey = (reservation: FrontDeskReservation) => reservation.pendingModificationRequest?.id || reservation.id;
+
   const getModificationResolution = (reservation: FrontDeskReservation): Resolution => {
-    const existing = modificationResolutionByReservation[reservation.id];
+    const existing = modificationResolutionByReservation[requestKey(reservation)];
     if (existing) return existing;
     return {
       checkInDate: utcDayKey(reservation.pendingModificationRequest?.requestedCheckInDate || reservation.checkInDate),
@@ -195,23 +198,24 @@ export function FrontDesk({
   const updateModificationResolution = (reservation: FrontDeskReservation, updates: Partial<Resolution>) => {
     setModificationResolutionByReservation((prev) => ({
       ...prev,
-      [reservation.id]: { ...(prev[reservation.id] || getModificationResolution(reservation)), ...updates },
+      [requestKey(reservation)]: { ...(prev[requestKey(reservation)] || getModificationResolution(reservation)), ...updates },
     }));
   };
 
   const handleResolveModification = (reservation: FrontDeskReservation, decision: 'approved' | 'declined') => run(`${reservation.id}:${decision}`, async () => {
     if (!onResolveModification) return;
     const resolution = getModificationResolution(reservation);
-    await onResolveModification(
+    const resolved = await onResolveModification(
       reservation.id,
       decision,
       decision === 'approved' ? resolution.checkInDate : undefined,
       decision === 'approved' ? resolution.checkOutDate : undefined,
       resolution.staffNote
     );
+    if (resolved === false) return;
     setModificationResolutionByReservation((prev) => {
       const next = { ...prev };
-      delete next[reservation.id];
+      delete next[requestKey(reservation)];
       return next;
     });
   });

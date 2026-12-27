@@ -60,6 +60,8 @@ export function StaffReservationForm({
   const [roomTypes, setRoomTypes] = React.useState<RoomType[]>([]);
   const [quote, setQuote] = React.useState<Quote | null>(null);
   const createPendingRef = React.useRef(false);
+  // Counts edits, so a quote asked for before an edit is not shown for the stay as it is now.
+  const editRef = React.useRef(0);
   const idempotencyKeyRef = React.useRef<string | null>(null);
   const [form, setForm] = React.useState({
     guestName: '', guestEmail: '', guestPhone: '',
@@ -72,6 +74,7 @@ export function StaffReservationForm({
   const update = (values: Partial<typeof form>) => {
     setForm(current => ({ ...current, ...values }));
     setQuote(null);
+    editRef.current += 1;
     idempotencyKeyRef.current = null;
   };
 
@@ -122,8 +125,11 @@ export function StaffReservationForm({
 
   const preview = async () => {
     setBusy(true);
+    const edit = editRef.current;
     try {
-      setQuote(unwrapAction(await getStaffReservationQuote(quoteVariables())) as Quote);
+      const result = await getStaffReservationQuote(quoteVariables());
+      if (edit !== editRef.current) return;
+      setQuote(unwrapAction(result) as Quote);
       idempotencyKeyRef.current = crypto.randomUUID();
     } catch (error) {
       toast.error('Quote unavailable', { description: error instanceof Error ? error.message : 'Check dates, occupancy, and rate restrictions.' });
@@ -151,8 +157,8 @@ export function StaffReservationForm({
       }));
       toast.success('Reservation created', { description: `Confirmation ${booking.confirmationNumber}.` });
       setOpen(false);
-      setQuote(null);
-      idempotencyKeyRef.current = null;
+      // The next reservation is for someone else.
+      update({ guestName: '', guestEmail: '', guestPhone: '', specialRequests: '', internalNotes: '', promoCode: '', numberOfAdults: '1', numberOfChildren: '0', checkInDate: utcDateInput(1), checkOutDate: utcDateInput(2) });
       await onCreated?.();
     } catch (error) {
       toast.error('Reservation not created', { description: error instanceof Error ? error.message : 'The reservation failed validation.' });
