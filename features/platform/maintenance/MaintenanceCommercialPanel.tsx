@@ -5,6 +5,7 @@ import { History, Package, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ActionMessage, Field, FieldInput, FormNote, MoneyInput, NativeSelect, type Feedback } from '@/features/platform/components/Form';
 import { StatusPill } from '@/features/platform/components/StatusPill';
+import { WorkspaceError } from '@/features/platform/components/WorkspaceControls';
 import { DetailList, Disclosure } from '@/features/platform/components/Surface';
 import { dollarsToMinor, formatDateTime, formatMoneyMinor, humanize } from '@/features/platform/lib/format';
 import { loadMaintenanceCommercial, saveMaintenanceCommercial } from './commercialActions';
@@ -48,12 +49,17 @@ export default function MaintenanceCommercialPanel({ requestId }: { requestId: s
     attempt.current = { signature: '', key: '' }; setValues({}); setReason('');
     setFeedback({ tone: 'success', text: 'Work-order change recorded.' });
   }
+  // What has been typed stays; the change must be made against the work order as it is now.
+  const reload = () => run(async () => {
+    setRecord(await loadMaintenanceCommercial(requestId));
+    setFeedback({ tone: 'info', text: 'Work order reloaded. Check whether your change is already recorded before sending it.' });
+  });
   const load = () => { if (!record && !busy) void run(async () => setRecord(await loadMaintenanceCommercial(requestId))); };
 
   return (
     <Disclosure title="Work order" description="Vendor, repair deadline, parts and labor" icon={Truck} onOpen={load} badge={record?.overdue ? <StatusPill tone="danger" label="Overdue" /> : null} className="bg-muted/10">
       {!record ? (
-        feedback ? <ActionMessage feedback={feedback} /> : <div className="h-20 animate-pulse rounded-md bg-muted/60" role="status" aria-label="Loading work order" />
+        feedback ? <WorkspaceError title="Work order could not be loaded" message={feedback.text} onRetry={load} /> : <div className="h-20 animate-pulse rounded-md bg-muted/60" role="status" aria-label="Loading work order" />
       ) : (
         <div className="space-y-5">
           <DetailList
@@ -97,6 +103,7 @@ export default function MaintenanceCommercialPanel({ requestId }: { requestId: s
             <Button size="sm" disabled={busy}>Record work-order change</Button>
           </form>
           <ActionMessage feedback={feedback} />
+          {feedback?.tone === 'error' ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void reload()}>Reload work order</Button> : null}
 
           {record.history.length ? (
             <Disclosure title="Change history" icon={History} badge={<span className="text-xs text-muted-foreground">{record.history.length}</span>}>

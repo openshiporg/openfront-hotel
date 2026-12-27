@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Ban, CheckCircle2, ExternalLink, MoreHorizontal, Play, RefreshCw, ShieldCheck, UserCheck, Wrench } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,8 @@ import { getMaintenanceWorkspace, updateMaintenanceStatusAction } from '../actio
 import MaintenanceCommercialPanel from '../MaintenanceCommercialPanel';
 
 const maintenancePriorityOrder: Record<string, number> = { emergency: 4, high: 3, medium: 2, low: 1 };
+
+const STATUS_TABS = ['reported', 'assigned', 'in_progress', 'completed', 'verified', 'cancelled'];
 
 const ISO_STAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/;
 
@@ -64,47 +67,74 @@ interface MaintenanceRequestItem {
   createdAt?: string | null;
 }
 
+/** Which issue a message is about; several rooms can be updated at once. */
+const issueLabel = (request: MaintenanceRequestItem) => `${request.title}${request.room?.roomNumber ? ` · Room ${request.room.roomNumber}` : ''}`;
+
 export function MaintenancePage() {
-  const [updatingId, setUpdatingId] = React.useState<string | null>(null);
-  const [searchText, setSearchText] = React.useState('');
-  const [search, setSearch] = React.useState('');
-  const [statusFilter, setStatusFilter] = React.useState('all');
-  const [sort, setSort] = React.useState('priority');
-  const [priorityFilter, setPriorityFilter] = React.useState('all');
+  // The view is kept in the address, so Back from a request record returns to the same list.
+  const params = useSearchParams();
+  const fromAddress = (name: string, allowed: string[], fallback: string) => { const value = params?.get(name) || ''; return allowed.includes(value) ? value : fallback; };
+  const [updating, setUpdating] = React.useState<string[]>([]);
+  const [saved, setSaved] = React.useState<Array<{ row: MaintenanceRequestItem; now: Partial<MaintenanceRequestItem> }>>([]);
+  const [searchText, setSearchText] = React.useState(() => (params?.get('search') || '').slice(0, 160));
+  const [search, setSearch] = React.useState(() => searchText.trim());
+  const [statusFilter, setStatusFilter] = React.useState(() => fromAddress('status', STATUS_TABS, 'all'));
+  const [sort, setSort] = React.useState(() => fromAddress('sort', ['recent'], 'priority'));
+  const [priorityFilter, setPriorityFilter] = React.useState(() => fromAddress('priority', Object.keys(maintenancePriorityOrder), 'all'));
 
   React.useEffect(() => { const timer = window.setTimeout(() => setSearch(searchText.trim()), 300); return () => window.clearTimeout(timer); }, [searchText]);
+  React.useEffect(() => {
+    const next = new URLSearchParams();
+    if (search) next.set('search', search);
+    if (statusFilter !== 'all') next.set('status', statusFilter);
+    if (priorityFilter !== 'all') next.set('priority', priorityFilter);
+    if (sort !== 'priority') next.set('sort', sort);
+    const query = next.size ? `?${next}` : '';
+    if (window.location.search !== query) window.history.replaceState(null, '', `${window.location.pathname}${query}`);
+  }, [search, statusFilter, priorityFilter, sort]);
   // Search, filters and priority order run on the server over every request; pages load on demand.
-  const list = usePagedList<MaintenanceRequestItem, Record<string, number>>(async (skip) => {
+  const view = JSON.stringify({ search, statusFilter, priorityFilter, sort });
+  const list = usePagedList<MaintenanceRequestItem, { counts: Record<string, number>; view: string }>(async (skip) => {
     const data = await getMaintenanceWorkspace({ search, status: statusFilter, priority: priorityFilter, sort, skip });
-    return { items: data.requests as MaintenanceRequestItem[], total: data.total, extra: data.statusCounts };
-  }, JSON.stringify({ search, statusFilter, priorityFilter, sort }));
-  const { items: requests, total, loading, error } = list;
-  const counts = list.extra || {};
+    return { items: data.requests as MaintenanceRequestItem[], total: data.total, extra: { counts: data.statusCounts, view } };
+  }, view);
+  const { total, loading, error } = list;
+  // After a failed read the rows on hand may belong to the previous search or filter; those are not this view's requests.
+  const otherView = Boolean(error) && list.extra?.view !== view;
+  // A row keeps its saved status until the list is read again, in case that read fails.
+  const requests = otherView ? [] : list.items.map((row) => ({ ...row, ...saved.find((entry) => entry.row === row)?.now }));
+  const rows = React.useRef(list.items);
+  rows.current = list.items;
+  const counts = otherView ? undefined : list.extra?.counts;
   const fetchRequests = list.reload;
 
-  const updateStatus = async (requestId: string, status: string, notes: string) => {
-    setUpdatingId(`${requestId}:${status}`);
+  const updateStatus = async (request: MaintenanceRequestItem, status: string, notes: string) => {
+    setUpdating((prev) => [...prev, request.id]);
     try {
-      const response = await updateMaintenanceStatusAction(requestId, status, notes);
+      const response = await updateMaintenanceStatusAction(request.id, status, notes);
+      const row = rows.current.find((item) => item.id === request.id);
+      if (response.ok && response.data && row) setSaved((prev) => [...prev.filter((entry) => entry.row !== row), { row, now: response.data }]);
       await fetchRequests();
       if (!response.ok) {
-        toast.error('Unable to update request', { description: response.message });
+        toast.error('Unable to update request', { description: `${issueLabel(request)}: ${response.message}` });
         return;
       }
-      toast.success('Maintenance updated', { description: `Request marked ${status.replace('_', ' ')}.` });
+      toast.success('Maintenance updated', { description: `${issueLabel(request)}: marked ${status.replace('_', ' ')}.` });
     } catch (error) {
       console.error('Failed to update maintenance request:', error);
-      toast.error('Unable to update request', { description: error instanceof Error ? error.message : 'Maintenance status could not be updated.' });
+      await fetchRequests();
+      toast.error('No answer about this request', { description: `${issueLabel(request)}: the change may have been saved. Check its status before trying again.` });
     } finally {
-      setUpdatingId(null);
+      setUpdating((prev) => prev.filter((id) => id !== request.id));
     }
   };
 
-  const statusCount = (value: string) => Number(counts[value] || 0);
+  const statusCount = (value: string) => Number(counts?.[value] || 0);
+  // Nothing read is not zero.
+  const stat = (value: number) => counts ? value : '—';
   const openCount = statusCount('reported') + statusCount('assigned') + statusCount('in_progress');
   const allCount = ['reported', 'assigned', 'in_progress', 'completed', 'verified', 'cancelled'].reduce((sum, value) => sum + statusCount(value), 0);
   const visibleRequests = requests;
-  const STATUS_TABS = ['reported', 'assigned', 'in_progress', 'completed', 'verified', 'cancelled'];
 
   const nextStep = (request: MaintenanceRequestItem) => {
     if (request.status === 'reported') return { status: 'assigned', label: 'Accept', icon: UserCheck, note: 'Accepted from maintenance dashboard' };
@@ -128,36 +158,40 @@ export function MaintenancePage() {
       <StatStrip
         loading={loading && !requests.length}
         items={[
-          { label: 'Open', value: openCount, tone: 'info', hint: 'Reported, assigned or in progress' },
-          { label: 'Emergency', value: statusCount('emergencyOpen'), tone: statusCount('emergencyOpen') ? 'danger' : 'neutral', hint: 'Not yet verified', onSelect: () => setPriorityFilter(priorityFilter === 'emergency' ? 'all' : 'emergency'), active: priorityFilter === 'emergency' },
-          { label: 'In progress', value: statusCount('in_progress'), tone: 'progress', hint: 'Work underway', onSelect: () => setStatusFilter(statusFilter === 'in_progress' ? 'all' : 'in_progress'), active: statusFilter === 'in_progress' },
-          { label: 'Needs verification', value: statusCount('completed'), tone: 'accent', hint: 'Ready to return to service', onSelect: () => setStatusFilter(statusFilter === 'completed' ? 'all' : 'completed'), active: statusFilter === 'completed' },
+          { label: 'Open', value: stat(openCount), tone: 'info', hint: 'Reported, assigned or in progress' },
+          { label: 'Emergency', value: stat(statusCount('emergencyOpen')), tone: statusCount('emergencyOpen') ? 'danger' : 'neutral', hint: 'Not yet verified', onSelect: () => setPriorityFilter(priorityFilter === 'emergency' ? 'all' : 'emergency'), active: priorityFilter === 'emergency' },
+          { label: 'In progress', value: stat(statusCount('in_progress')), tone: 'progress', hint: 'Work underway', onSelect: () => setStatusFilter(statusFilter === 'in_progress' ? 'all' : 'in_progress'), active: statusFilter === 'in_progress' },
+          { label: 'Needs verification', value: stat(statusCount('completed')), tone: 'accent', hint: 'Ready to return to service', onSelect: () => setStatusFilter(statusFilter === 'completed' ? 'all' : 'completed'), active: statusFilter === 'completed' },
         ]}
       />
 
-      {error && !requests.length ? <WorkspaceError message={error} onRetry={fetchRequests} title="Maintenance workspace unavailable" /> : loading && requests.length === 0 ? <WorkspaceLoading label="Loading maintenance queue" /> : (
+      {/* Once a list has been read the search stays in place, so typing is not interrupted while it reloads or fails. */}
+      {!list.extra ? (error ? <WorkspaceError message={error} onRetry={fetchRequests} title="Maintenance workspace unavailable" /> : <WorkspaceLoading label="Loading maintenance queue" />) : (
         <Panel>
           <div className="border-b px-4 sm:px-5">
             <FilterTabs
               label="Filter maintenance requests"
               value={statusFilter}
               onChange={setStatusFilter}
-              tabs={[{ value: 'all', label: 'All', count: allCount }, ...STATUS_TABS.map((value) => ({ value, label: statusMeta('maintenance', value).label, count: statusCount(value), tone: statusMeta('maintenance', value).tone }))]}
+              tabs={[{ value: 'all', label: 'All', count: counts ? allCount : undefined }, ...STATUS_TABS.map((value) => ({ value, label: statusMeta('maintenance', value).label, count: counts ? statusCount(value) : undefined, tone: statusMeta('maintenance', value).tone }))]}
             />
           </div>
           <PanelToolbar>
-            <WorkspaceControls search={searchText} onSearchChange={setSearchText} searchLabel="Search issue, room, category, assignee or note" resultLabel={loading ? 'Searching…' : workspaceResultLabel(requests.length, total, 'requests')}>
+            <WorkspaceControls search={searchText} onSearchChange={setSearchText} searchLabel="Search issue, room, category, assignee or note" resultLabel={loading ? 'Searching…' : otherView ? undefined : workspaceResultLabel(requests.length, total, 'requests')}>
               <WorkspaceSelect label="Filter by priority" value={priorityFilter} onChange={setPriorityFilter}><option value="all">All priorities</option>{Object.keys(maintenancePriorityOrder).map((value) => <option key={value} value={value}>{statusMeta('priority', value).label}</option>)}</WorkspaceSelect>
               <WorkspaceSelect label="Sort maintenance requests" value={sort} onChange={setSort}><option value="priority">Sort: priority</option><option value="recent">Sort: most recent</option></WorkspaceSelect>
             </WorkspaceControls>
           </PanelToolbar>
-          {visibleRequests.length === 0 ? (
+          {error && !requests.length ? <div className="p-4"><WorkspaceError message={error} onRetry={fetchRequests} title="Maintenance requests could not be loaded" /></div>
+          : loading && !requests.length ? <WorkspaceLoading label="Loading maintenance queue" className="rounded-none border-0" />
+          : visibleRequests.length === 0 ? (
             <WorkspaceEmpty icon={Wrench} title={search || statusFilter !== 'all' || priorityFilter !== 'all' ? 'No requests match this view' : 'No maintenance issues reported'} description={search || statusFilter !== 'all' || priorityFilter !== 'all' ? 'Clear the search or filters.' : 'Reported room issues enter this queue for triage, repair and return-to-service verification.'} onClear={search || statusFilter !== 'all' || priorityFilter !== 'all' ? () => { setSearchText(''); setStatusFilter('all'); setPriorityFilter('all'); } : undefined} />
           ) : (
             <ul className="divide-y">
               {visibleRequests.map((request) => {
                 const step = nextStep(request);
                 const priorityTone = statusMeta('priority', request.priority).tone;
+                const busy = updating.includes(request.id);
                 const closed = ['verified', 'cancelled'].includes(request.status);
                 return (
                   <li key={request.id} className={cn('border-l-[3px] px-4 py-4 sm:px-5', TONE_EDGE[priorityTone], closed && 'opacity-75')}>
@@ -180,7 +214,7 @@ export function MaintenancePage() {
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         {step ? (
-                          <Button size="sm" variant={step.status === 'verified' ? 'default' : 'outline'} disabled={updatingId === `${request.id}:${step.status}`} onClick={() => updateStatus(request.id, step.status, step.note)}>
+                          <Button size="sm" variant={step.status === 'verified' ? 'default' : 'outline'} disabled={busy} onClick={() => updateStatus(request, step.status, step.note)}>
                             <step.icon aria-hidden="true" />{step.label}
                           </Button>
                         ) : null}
@@ -188,13 +222,13 @@ export function MaintenancePage() {
                           <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-8" aria-label={`More actions for ${request.title}`}><MoreHorizontal aria-hidden="true" /></Button></DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-52 [&_svg]:size-4">
                             {request.status === 'reported' ? (
-                              <DropdownMenuItem disabled={updatingId === `${request.id}:in_progress`} onSelect={() => updateStatus(request.id, 'in_progress', 'Work started from maintenance dashboard')}><Play aria-hidden="true" />Start work now</DropdownMenuItem>
+                              <DropdownMenuItem disabled={busy} onSelect={() => updateStatus(request, 'in_progress', 'Work started from maintenance dashboard')}><Play aria-hidden="true" />Start work now</DropdownMenuItem>
                             ) : null}
                             <DropdownMenuItem asChild><Link href={`/dashboard/maintenance-requests/${request.id}`}><ExternalLink aria-hidden="true" />Request record</Link></DropdownMenuItem>
                             {!['completed', 'verified', 'cancelled'].includes(request.status) ? (
                               <>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem disabled={updatingId === `${request.id}:cancelled`} className="text-rose-700 focus:text-rose-700 dark:text-rose-400" onSelect={() => updateStatus(request.id, 'cancelled', 'Cancelled from maintenance dashboard')}><Ban aria-hidden="true" />Cancel request</DropdownMenuItem>
+                                <DropdownMenuItem disabled={busy} className="text-rose-700 focus:text-rose-700 dark:text-rose-400" onSelect={() => updateStatus(request, 'cancelled', 'Cancelled from maintenance dashboard')}><Ban aria-hidden="true" />Cancel request</DropdownMenuItem>
                               </>
                             ) : null}
                           </DropdownMenuContent>
@@ -208,7 +242,7 @@ export function MaintenancePage() {
             </ul>
           )}
           {error && requests.length ? <div className="border-t p-4"><WorkspaceError message={error} onRetry={fetchRequests} title="Maintenance could not be refreshed" /></div> : null}
-          {list.hasMore ? (
+          {list.hasMore && list.extra?.view === view ? (
             <div className="flex items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground">
               <span role="status">Showing {requests.length} of {total} requests</span>
               <Button size="sm" variant="outline" disabled={list.loadingMore} onClick={() => void list.loadMore()}>{list.loadingMore ? 'Loading…' : 'Load more'}</Button>
