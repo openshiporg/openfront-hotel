@@ -20,6 +20,7 @@ async function open(...reads: Array<() => Promise<any>>) {
   let index = 0, effects: Array<() => unknown> = []
   const React = {
     useState: (initial: any) => { const slot = slots[index++] ??= { value: initial }; return [slot.value, (next: any) => { slot.value = next }] },
+    useRef: (current: unknown) => slots[index++] ??= { current },
     useCallback: (run: unknown) => slots[index++] ??= run,
     useEffect: (run: () => unknown) => { if (!slots[index]) { slots[index] = true; effects.push(run) } index++ },
   }
@@ -36,6 +37,9 @@ async function open(...reads: Array<() => Promise<any>>) {
   view(); await settle()
   const find = (type: string) => all(view()).find(node => node.type === type)?.props
   return {
+    refreshing: () => view().props.actions.props.disabled,
+    retryClick: () => find('WorkspaceError').onRetry,
+    labels: () => all(view()).filter(node => node.type === 'a').map(node => node.props['aria-label']),
     says: () => words(view()), error: () => find('WorkspaceError'), empty: () => Boolean(find('WorkspaceEmpty')),
     guests: () => all(view()).filter(node => node.type === 'Panel').map(node => words(node).match(/text of (\w+?)(?:From|$)/)![1]),
     links: () => all(view()).filter(node => node.type === 'a').map(node => node.props.href as string),
@@ -89,4 +93,45 @@ test('a full list says older messages are not shown; a shorter one does not', as
   const many = (count: number) => gives(...Array.from({ length: count }, (_, i) => from(`G${i}`)))
   assert.match((await open(many(100))).says(), /Only the 100 most recent messages are shown/)
   assert.doesNotMatch((await open(many(99))).says(), /most recent/)
+})
+
+test('same-name inquiries keep their own action labels and received instants in server order', async () => {
+  const messages = ['Z', 'A', 'B'].map((id, i) => from(id, {
+    guestName: 'Sam Lee', phone: '2125550100', receivedAt: i < 2 ? '2027-01-01T00:00:01Z' : '2026-12-31T23:59:59Z',
+  }))
+  const page = await open(gives(...messages))
+  assert.deepEqual(page.guests(), ['Z', 'A', 'B'])
+  assert.deepEqual(page.labels(), messages.flatMap(m => ['Reply by email for message ' + m.reference, 'Call for message ' + m.reference]))
+  for (const m of messages) assert.ok(page.says().includes('Received ' + m.receivedAt + ' · Reference ' + m.reference))
+})
+
+function pending() {
+  let resolve!: (value: unknown) => void, reject!: (error: Error) => void
+  const result = new Promise((yes, no) => { resolve = yes; reject = no })
+  return { read: () => result, resolve, reject }
+}
+
+for (const outcome of ['empty', 'older messages', 'failure']) {
+  test('a late retry returning ' + outcome + ' cannot replace the newer successful inbox', async () => {
+    const older = pending()
+    const page = await open(offline, older.read, gives(from('New')))
+    const retry = page.retryClick(); retry(); retry(); await settle()
+    assert.deepEqual(page.guests(), ['New'])
+    if (outcome === 'failure') older.reject(new Error('late'))
+    else older.resolve({ messages: outcome === 'empty' ? [] : [from('Old')] })
+    await settle()
+    assert.deepEqual([page.guests(), page.error(), page.refreshing()], [['New'], undefined, false])
+  })
+}
+
+test('older success does not end the pending read or supply data for a newer failure', async () => {
+  const newer = pending()
+  const page = await open(offline, gives(from('Old')), newer.read, gives(from('Recovered')))
+  const retry = page.retryClick(); retry(); retry(); await settle()
+  assert.equal(page.refreshing(), true)
+  assert.deepEqual(page.guests(), [])
+  newer.reject(new Error('latest')); await settle()
+  assert.equal(page.error().message, 'latest'); assert.equal(page.refreshing(), false)
+  assert.deepEqual(page.guests(), [])
+  await page.retry(); assert.deepEqual(page.guests(), ['Recovered'])
 })
