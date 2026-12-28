@@ -133,7 +133,7 @@ export function ExecutiveDashboard({
   const currency = summary.currencyCode;
   const demand = report.demand ? JSON.parse(report.demand) : null;
   const chart = report.days.map(day => ({
-    date: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(day.date)),
+    date: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(day.date)),
     occupancy: Number(day.occupancyRate.toFixed(1)),
     revenue: day.totalRevenueMinor,
   }));
@@ -317,7 +317,7 @@ export function ExecutiveDashboard({
             <TBody>
               {report.days.map(day => (
                 <Tr key={day.date}>
-                  <Td className="whitespace-nowrap">{formatStay(day.date, { weekday: 'short', month: 'short', day: 'numeric' })}</Td>
+                  <Td className="whitespace-nowrap">{formatStay(day.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Td>
                   <Td numeric align="right">{day.occupancyRate.toFixed(1)}%</Td>
                   <Td numeric align="right">{money(day.adrMinor, currency)}</Td>
                   <Td numeric align="right">{money(day.revparMinor, currency)}</Td>

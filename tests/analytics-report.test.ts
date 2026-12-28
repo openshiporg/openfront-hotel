@@ -15,6 +15,46 @@ assert.deepEqual(diagnostics, [])
 const jsx = createRequire(__filename)('react/jsx-runtime')
 const all = (n: any): any[] => Array.isArray(n) ? n.flatMap(all) : n?.props ? [n, ...all(n.props.actions), ...all(n.props.meta), ...all(n.props.children)] : []
 const text = (n: any): string => Array.isArray(n) ? n.map(text).join('') : n?.props ? text(n.props.children) : typeof n === 'string' ? n : ''
+// Read the dashboard's actual chart categories and daily table, not the page's Dashboard stub.
+function dateLabels(start: string, end: string, businessDate: string, dates: string[]) {
+  const load = (source: string, ports: Record<string, unknown>) => {
+    const file = path.resolve(__dirname, '../features/platform', source)
+    const compiled = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: {
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
+    } })
+    const exports: any = {}
+    const kit = new Proxy({}, { get: (_, key) => String(key) })
+    Function('exports', 'require', compiled.outputText)(exports, (id: string) => id === 'react/jsx-runtime' ? jsx : ports[id] ?? kit)
+    return exports
+  }
+  const format = load('lib/format.ts', {})
+  const { ExecutiveDashboard } = load('analytics/components/ExecutiveDashboard.tsx', { '@/features/platform/lib/format': format })
+  const report = {
+    summary: { start: midnight(start), end: midnight(end), businessDate: midnight(businessDate), currencyCode: 'USD', occupancyRate: 0 },
+    days: dates.map(date => ({ date: midnight(date), occupancyRate: 0 })), channels: [], roomTypes: [],
+  }
+  const nodes = all(ExecutiveDashboard({ report }))
+  const charts = nodes.filter(n => n.type === 'AreaChart' || n.type === 'BarChart')
+  return {
+    title: nodes.find(n => n.type === 'Callout').props.title,
+    charts: charts.map(n => n.props.data.map((entry: any) => entry.date)),
+    daily: nodes.filter(n => n.type === 'Tr').map(n => text(n.props.children[0])),
+  }
+}
+
+test('daily detail identifies each year on both sides of the exclusive reporting boundary', () => {
+  const result = dateLabels('2026-12-31', '2027-01-02', '2027-01-01', ['2026-12-31', '2027-01-01'])
+  assert.equal(result.title, 'Dec 31, 2026 – Jan 2, 2027 (end exclusive) · business date Jan 1, 2027')
+  assert.deepEqual(result.daily, ['Thu, Dec 31, 2026', 'Fri, Jan 1, 2027'])
+})
+
+test('occupancy and revenue chart dates include the year, including leap day', () => {
+  const result = dateLabels('2024-02-29', '2024-03-02', '2024-02-29', ['2024-02-29', '2024-03-01'])
+  const expected = ['Feb 29, 2024', 'Mar 1, 2024']
+  assert.deepEqual(result.charts, [expected, expected])
+  assert.deepEqual(result.daily, ['Thu, Feb 29, 2024', 'Fri, Mar 1, 2024'])
+})
+
 function deferred() {
   let resolve!: (value: unknown) => void, reject!: (error: Error) => void
   const promise = new Promise((yes, no) => { resolve = yes; reject = no })
