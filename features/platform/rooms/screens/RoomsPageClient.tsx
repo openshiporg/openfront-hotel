@@ -47,7 +47,7 @@ function RoomActions({ room, disabled, onMark }: { room: any; disabled: boolean;
 }
 
 /** Floor-by-floor room grid: the housekeeping supervisor's mental model of the building. */
-function RoomFloorBoard({ rooms, updating, onMark }: { rooms: any[]; updating: string | null; onMark: RoomAction }) {
+function RoomFloorBoard({ rooms, updating, pending, onMark }: { rooms: any[]; pending: boolean; updating: ReadonlySet<string>; onMark: RoomAction }) {
   const floors = React.useMemo(() => {
     const groups = new Map<string, any[]>();
     for (const room of rooms) {
@@ -71,13 +71,13 @@ function RoomFloorBoard({ rooms, updating, onMark }: { rooms: any[]; updating: s
               {floorRooms.map((room) => {
                 const meta = statusMeta('room', room.status);
                 return (
-                  <li key={room.id} className={cn('relative flex min-h-[6.5rem] flex-col rounded-lg border px-3 py-2.5 transition-opacity', TONE_SURFACE[meta.tone], updating === room.id && 'opacity-60')}>
+                  <li key={room.id} className={cn('relative flex min-h-[6.5rem] flex-col rounded-lg border px-3 py-2.5 transition-opacity', TONE_SURFACE[meta.tone], updating.has(room.id) && 'opacity-60')}>
                     <div className="flex items-start justify-between gap-1">
                       <div className="min-w-0">
                         <p className="text-base font-semibold leading-6 tabular-nums">{room.roomNumber}</p>
                         <p className="truncate text-xs leading-4 opacity-80">{room.roomType?.name || 'No room type'}</p>
                       </div>
-                      <div className="-mr-1.5 -mt-1"><RoomActions room={room} disabled={updating === room.id} onMark={onMark} /></div>
+                      <div className="-mr-1.5 -mt-1"><RoomActions room={room} disabled={pending || updating.has(room.id)} onMark={onMark} /></div>
                     </div>
                     <div className="mt-auto space-y-1 pt-2">
                       <p className="flex items-center gap-1.5 text-xs font-medium"><span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[meta.tone])} aria-hidden="true" />{meta.label}</p>
@@ -107,24 +107,58 @@ const VIEW_DEFAULTS = { search: '', status: 'all', sort: 'room', view: 'board', 
 export function RoomsPageClient({ data, error }: { data: RoomListPage | null; error: string | null }) {
   const router = useRouter();
   const { values, update, pending } = useListUrlState(VIEW_DEFAULTS);
-  const [searchText, setSearchText] = useDebouncedSearch(values.search, (search) => update({ search }));
-  const [updating, setUpdating] = React.useState<string | null>(null);
+  // A second control may change while the URL still describes the previous page.
+  const requested = React.useRef<Partial<typeof VIEW_DEFAULTS>>({});
+  React.useEffect(() => { if (!pending) requested.current = {}; });
+  const change = (patch: Partial<typeof VIEW_DEFAULTS>) => {
+    const next = { ...requested.current, ...patch };
+    if (!('page' in patch)) next.page = '1';
+    requested.current = next;
+    update(next);
+  };
+  const [searchText, setSearchText] = useDebouncedSearch(values.search, (search) => change({ search }));
+  const inFlight = React.useRef(new Set<string>());
+  const [updating, setUpdating] = React.useState<ReadonlySet<string>>(new Set());
   const rooms = data?.rooms || [];
   const counts = data?.statusCounts || { all: 0, vacant: 0, occupied: 0, cleaning: 0, maintenance: 0, out_of_order: 0 };
   const total = data?.total || 0;
   const status = values.status;
   const view = values.view === 'list' ? 'list' : 'board';
 
+  // A menu callback can outlive the page or status it was opened from.
+  const displayed = React.useRef(rooms);
+  React.useLayoutEffect(() => {
+    displayed.current = error || pending ? [] : rooms;
+    return () => { displayed.current = []; };
+  }, [rooms, error, pending]);
+
   const handleMarkRoom = async (roomId: string, nextStatus: string, notes: string) => {
-    setUpdating(roomId);
-    try { unwrapAction(await updateRoomStatusAction(roomId, nextStatus, notes)); router.refresh(); toast.success('Room updated', { description: `Room status set to ${nextStatus.replaceAll('_', ' ')}.` }); }
-    catch (cause) { toast.error('Room not updated', { description: cause instanceof Error ? cause.message : 'The room status change was not accepted.' }); }
-    finally { setUpdating(null); }
+    const room = rooms.find(item => item.id === roomId);
+    if (!room || !displayed.current.includes(room) || inFlight.current.has(roomId)) return;
+    const label = `Room ${room.roomNumber}`;
+    inFlight.current.add(roomId);
+    setUpdating(new Set(inFlight.current));
+    try {
+      const saved = unwrapAction(await updateRoomStatusAction(roomId, nextStatus, notes));
+      if (saved?.id !== roomId || saved.status !== nextStatus) {
+        toast.error(`${label} update unconfirmed`, { description: 'Refresh and check its status before trying again.' });
+        return;
+      }
+      router.refresh();
+      toast.success(`${label} updated`, { description: `Room status set to ${nextStatus.replaceAll('_', ' ')}.` });
+    } catch (cause) {
+      toast.error(`${label}: check status`, { description: cause instanceof Error ? cause.message : 'Refresh before trying again.' });
+    } finally {
+      inFlight.current.delete(roomId);
+      setUpdating(new Set(inFlight.current));
+    }
   };
 
   const count = (value: keyof typeof counts) => counts[value];
   const exceptions = count('maintenance') + count('out_of_order');
-  const toggle = (value: string) => update({ status: status === value ? 'all' : value });
+  const toggle = (value: string) => change({ status: (requested.current.status ?? status) === value ? 'all' : value });
+  const filtered = Boolean(values.search.trim() || status !== 'all');
+  const pastEnd = rooms.length === 0 && total > 0;
   const visibleRooms = rooms;
 
   return (
@@ -138,7 +172,7 @@ export function RoomsPageClient({ data, error }: { data: RoomListPage | null; er
         </>
       )}
     >
-      <StatStrip
+      {!error && <StatStrip
         loading={false}
         items={[
           { label: 'Vacant', value: count('vacant'), tone: 'success', hint: `of ${counts.all} rooms`, onSelect: () => toggle('vacant'), active: status === 'vacant' },
@@ -146,85 +180,86 @@ export function RoomsPageClient({ data, error }: { data: RoomListPage | null; er
           { label: 'Cleaning queue', value: count('cleaning'), tone: 'warning', hint: 'Awaiting housekeeping', onSelect: () => toggle('cleaning'), active: status === 'cleaning' },
           { label: 'Out of service', value: exceptions, tone: 'danger', hint: `${count('maintenance')} maintenance · ${count('out_of_order')} out of order`, onSelect: () => toggle('out_of_service'), active: status === 'out_of_service' },
         ]}
-      />
+      />}
 
-      {error ? <WorkspaceError message={error} onRetry={() => router.refresh()} title="Room board unavailable" /> : (
-        <Panel>
-          <div className="border-b px-4 sm:px-5">
-            <FilterTabs
-              label="Filter rooms by status"
-              value={status}
-              onChange={(next) => update({ status: next })}
-              tabs={[{ value: 'all', label: 'All rooms', count: counts.all }, ...ROOM_STATUSES.map((value) => ({ value, label: statusMeta('room', value).label, count: count(value), tone: statusMeta('room', value).tone }))]}
-            />
+      <Panel>
+        {!error && <div className="border-b px-4 sm:px-5">
+          <FilterTabs
+            label="Filter rooms by status"
+            value={status}
+            onChange={(next) => change({ status: next })}
+            tabs={[{ value: 'all', label: 'All rooms', count: counts.all }, ...ROOM_STATUSES.map((value) => ({ value, label: statusMeta('room', value).label, count: count(value), tone: statusMeta('room', value).tone }))]}
+          />
+        </div>}
+        <PanelToolbar>
+          <WorkspaceControls search={searchText} onSearchChange={setSearchText} searchLabel="Search room, floor, type or note" resultLabel={pending ? 'Searching…' : error ? undefined : `${total} ${total === 1 ? 'room' : 'rooms'}`}>
+            <Segmented label="Room view" value={view} onChange={(next) => change({ view: next, page: requested.current.page ?? values.page })} options={[{ value: 'board', label: 'Floor board' }, { value: 'list', label: 'List' }]} />
+            {view === 'list' ? <WorkspaceSelect label="Sort rooms" value={values.sort} onChange={(sort) => change({ sort })}><option value="room">Sort: room number</option><option value="floor">Sort: floor</option><option value="status">Sort: status</option></WorkspaceSelect> : null}
+          </WorkspaceControls>
+        </PanelToolbar>
+        {error ? <WorkspaceError message={error} onRetry={() => router.refresh()} title="Room board unavailable" /> : pastEnd ? (
+          <WorkspaceEmpty title="No rooms on this page" description="This page is past the end of the results."
+            action={<Button size="sm" variant="outline" onClick={() => change({ page: '1' })}>Go to the first page</Button>} />
+        ) : visibleRooms.length === 0 ? (
+          <WorkspaceEmpty
+            icon={BedDouble}
+            title={filtered ? 'No rooms match this view' : 'No rooms configured'}
+            description={filtered ? 'Clear the search or status filter to return to the full room board.' : 'Complete property onboarding before assigning, cleaning, or restricting rooms.'}
+            onClear={filtered ? () => { setSearchText(''); change({ search: '', status: 'all' }); } : undefined}
+          />
+        ) : view === 'board' ? (
+          <RoomFloorBoard rooms={visibleRooms} updating={updating} pending={pending} onMark={handleMarkRoom} />
+        ) : (
+          <DataTable minWidth="min-w-[760px]">
+            <THead>
+              <tr>
+                <Th>Room</Th>
+                <Th>Floor</Th>
+                <Th>Status</Th>
+                <Th>Housekeeping</Th>
+                <Th>Last cleaned</Th>
+                <Th>Notes</Th>
+                <Th align="right"><span className="sr-only">Actions</span></Th>
+              </tr>
+            </THead>
+            <TBody>
+              {visibleRooms.map((room) => (
+                <Tr key={room.id} className={updating.has(room.id) ? 'opacity-60' : undefined}>
+                  <Td>
+                    <p className="font-medium">Room {room.roomNumber}</p>
+                    <p className="text-xs text-muted-foreground">{room.roomType?.name || 'No room type'}</p>
+                  </Td>
+                  <Td numeric className="text-muted-foreground">{room.floor ?? '—'}</Td>
+                  <Td><StatusPill kind="room" value={room.status} /></Td>
+                  <Td>
+                    {room.activeTask ? (
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="text-sm">{humanize(room.activeTask.taskType)}</span>
+                        <StatusPill kind="task" value={room.activeTask.status} />
+                      </div>
+                    ) : <span className="text-xs text-muted-foreground">No active task</span>}
+                  </Td>
+                  <Td className="whitespace-nowrap text-xs text-muted-foreground">{room.lastCleaned ? formatDateTime(room.lastCleaned) : '—'}</Td>
+                  <Td className="max-w-[16rem]">
+                    {room.notes ? (
+                      <p className="flex items-start gap-1.5 text-xs text-muted-foreground" title={room.notes}>
+                        <StickyNote className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                        <span className="line-clamp-2 whitespace-pre-wrap">{room.notes}</span>
+                      </p>
+                    ) : <span className="text-xs text-muted-foreground">—</span>}
+                  </Td>
+                  <Td align="right"><RoomActions room={room} disabled={pending || updating.has(room.id)} onMark={handleMarkRoom} /></Td>
+                </Tr>
+              ))}
+            </TBody>
+          </DataTable>
+        )}
+        {!error && !pastEnd && !pending && data && total > data.pageSize ? (
+          <div className="border-t px-4 py-4">
+            <Pagination currentPage={Math.max(1, Number(values.page) || 1)} total={total} pageSize={data.pageSize} list={{ singular: 'room', plural: 'rooms' }} />
           </div>
-          <PanelToolbar>
-            <WorkspaceControls search={searchText} onSearchChange={setSearchText} searchLabel="Search room, floor, type or note" resultLabel={pending ? 'Searching…' : `${total} ${total === 1 ? 'room' : 'rooms'}`}>
-              <Segmented label="Room view" value={view} onChange={(next) => update({ view: next, page: values.page })} options={[{ value: 'board', label: 'Floor board' }, { value: 'list', label: 'List' }]} />
-              {view === 'list' ? <WorkspaceSelect label="Sort rooms" value={values.sort} onChange={(sort) => update({ sort })}><option value="room">Sort: room number</option><option value="floor">Sort: floor</option><option value="status">Sort: status</option></WorkspaceSelect> : null}
-            </WorkspaceControls>
-          </PanelToolbar>
-          {visibleRooms.length === 0 ? (
-            <WorkspaceEmpty
-              icon={BedDouble}
-              title={counts.all ? 'No rooms match this view' : 'No rooms configured'}
-              description={counts.all ? 'Clear the search or status filter to return to the full room board.' : 'Complete property onboarding before assigning, cleaning, or restricting rooms.'}
-              onClear={counts.all || values.search ? () => update({ search: '', status: 'all' }) : undefined}
-            />
-          ) : view === 'board' ? (
-            <RoomFloorBoard rooms={visibleRooms} updating={updating} onMark={handleMarkRoom} />
-          ) : (
-            <DataTable minWidth="min-w-[760px]">
-              <THead>
-                <tr>
-                  <Th>Room</Th>
-                  <Th>Floor</Th>
-                  <Th>Status</Th>
-                  <Th>Housekeeping</Th>
-                  <Th>Last cleaned</Th>
-                  <Th>Notes</Th>
-                  <Th align="right"><span className="sr-only">Actions</span></Th>
-                </tr>
-              </THead>
-              <TBody>
-                {visibleRooms.map((room) => (
-                  <Tr key={room.id} className={updating === room.id ? 'opacity-60' : undefined}>
-                    <Td>
-                      <p className="font-medium">Room {room.roomNumber}</p>
-                      <p className="text-xs text-muted-foreground">{room.roomType?.name || 'No room type'}</p>
-                    </Td>
-                    <Td numeric className="text-muted-foreground">{room.floor ?? '—'}</Td>
-                    <Td><StatusPill kind="room" value={room.status} /></Td>
-                    <Td>
-                      {room.activeTask ? (
-                        <div className="flex flex-col items-start gap-1">
-                          <span className="text-sm">{humanize(room.activeTask.taskType)}</span>
-                          <StatusPill kind="task" value={room.activeTask.status} />
-                        </div>
-                      ) : <span className="text-xs text-muted-foreground">No active task</span>}
-                    </Td>
-                    <Td className="whitespace-nowrap text-xs text-muted-foreground">{room.lastCleaned ? formatDateTime(room.lastCleaned) : '—'}</Td>
-                    <Td className="max-w-[16rem]">
-                      {room.notes ? (
-                        <p className="flex items-start gap-1.5 text-xs text-muted-foreground" title={room.notes}>
-                          <StickyNote className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-                          <span className="line-clamp-2 whitespace-pre-wrap">{room.notes}</span>
-                        </p>
-                      ) : <span className="text-xs text-muted-foreground">—</span>}
-                    </Td>
-                    <Td align="right"><RoomActions room={room} disabled={updating === room.id} onMark={handleMarkRoom} /></Td>
-                  </Tr>
-                ))}
-              </TBody>
-            </DataTable>
-          )}
-          {data && total > data.pageSize ? (
-            <div className="border-t px-4 py-4">
-              <Pagination currentPage={Math.max(1, Number(values.page) || 1)} total={total} pageSize={data.pageSize} list={{ singular: 'room', plural: 'rooms' }} />
-            </div>
-          ) : null}
-        </Panel>
-      )}
+        ) : null}
+      </Panel>
     </PlatformPage>
   );
 }
