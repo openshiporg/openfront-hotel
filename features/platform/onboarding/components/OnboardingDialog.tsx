@@ -89,8 +89,19 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
     },
   });
 
+  const confirming = React.useRef(false);
   if (!isOpen) return null;
   const canConfirm = Boolean(currentJsonData) && (selectedTemplate !== 'custom' || customJsonApplied);
+  // Both responsive footers share the same setup attempt, even before React commits progress.
+  const confirm = async () => {
+    if (!canConfirm || confirming.current) return;
+    confirming.current = true;
+    try {
+      await runOnboarding();
+    } finally {
+      confirming.current = false;
+    }
+  };
   const handleOpenChange = (open: boolean) => {
     if (!open && !isLoading) {
       resetDialogState();
@@ -242,7 +253,7 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
                 ) : (
                   <>
                     <h4 className="text-sm font-medium text-foreground">
-                      Creating {selectedTemplate === 'minimal' ? 'basic' : 'complete'} setup
+                      Creating {selectedTemplate === 'minimal' ? 'basic' : selectedTemplate === 'custom' ? 'custom' : 'complete'} setup
                     </h4>
                     <p className="mt-1 text-sm leading-6 text-muted-foreground">{progressMessage}</p>
                   </>
@@ -288,7 +299,7 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
                         Creating...
                       </Button>
                     ) : (
-                      <Button onClick={runOnboarding} disabled={!canConfirm} className="w-full sm:w-auto">
+                      <Button onClick={confirm} disabled={!canConfirm} className="w-full sm:w-auto">
                         {selectedTemplate === 'custom' && !customJsonApplied ? 'Apply custom JSON first' : 'Confirm'}
                       </Button>
                     )}
@@ -309,8 +320,8 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
               />
             ) : (
               <>
-                {selectedTemplate === 'custom' && step === 'template' && customJsonApplied ? (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setCustomJsonApplied(false)} className="mb-4">
+                {selectedTemplate === 'custom' && customJsonApplied && !isLoading && step !== 'done' ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => step === 'template' ? setCustomJsonApplied(false) : setSelectedTemplate('custom')} className="mb-4">
                     <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" />
                     Edit custom JSON
                   </Button>
@@ -369,7 +380,7 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
                     Creating...
                   </Button>
                 ) : (
-                  <Button onClick={runOnboarding} disabled={!canConfirm} className="flex-1">
+                  <Button onClick={confirm} disabled={!canConfirm} className="flex-1">
                     {selectedTemplate === 'custom' && !customJsonApplied ? 'Apply custom JSON first' : 'Confirm'}
                   </Button>
                 )}
