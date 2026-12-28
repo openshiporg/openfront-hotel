@@ -96,6 +96,7 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
   const [inspected, setInspected] = React.useState(false);
   const [feedback, setFeedback] = React.useState<Feedback>(null);
   const [busy, setBusy] = React.useState(false);
+  const sending = React.useRef(false);
   // The saved update that stopped the last send, by its own key: a room can have several. Kept for display only.
   const [refused, setRefused] = React.useState<{ key: string; reason: string } | null>(null);
   // Why the last send stopped. Apart from `feedback`, which a newer version of the open task clears or replaces.
@@ -263,14 +264,16 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
   }
 
   async function sync() {
-    if (settleFirst()) return;
+    // Both Send buttons can fire before the disabled state is rendered.
+    if (sending.current || settleFirst()) return;
+    sending.current = true;
     setBusy(true); setRefused(null); setSendProblem(null); setFeedback(null);
-    showStored(readStored());
     let confirmed = 0, skipped = 0, current: Pending | undefined, markLeft: Partial<SendProblem> = {};
     const skippedText = () => skipped ? ` ${skipped} ${skipped === 1 ? 'was not sent because it is' : 'were not sent because they are'} no longer saved on this device. Another tab may have sent or discarded ${skipped === 1 ? 'it' : 'them'}.` : '';
     const earlier = () => `${confirmed ? ` ${confirmed} earlier update${confirmed === 1 ? ' was' : 's were'} sent.` : ''}${skippedText()}`;
     const stop = (text: string, more: Partial<SendProblem> = {}) => setSendProblem({ text, ...more, rest: `${more.rest ?? ''}${earlier()}` });
     try {
+      showStored(readStored());
       // Only what was on screen when Send was pressed. Updates saved elsewhere since then stay on this device.
       for (const item of pending) {
         const isItem = (saved: Pending) => saved.options.idempotencyKey === item.options.idempotencyKey;
@@ -335,6 +338,7 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
       if (current && listed) setRefused({ key: current.options.idempotencyKey, reason });
       setSendProblem({ text: `${reason}${earlier()}${now.state === 'list' ? ' The remaining updates stay on this device.' : ''}${current && !listed ? ` Sending stopped at ${taskLabel(current.taskId)}${now.state === 'list' ? ', which is no longer saved here' : ''}.` : ''}`, ...(now.state === 'list' ? markLeft : { now: ` ${cannotRead(now)}` }) });
     } finally {
+      sending.current = false;
       showStored(readStored());
       setBusy(false);
       // Also when sending stopped partway: the updates already accepted, here or in another tab, have changed their tasks.
@@ -436,9 +440,29 @@ export function HousekeepingDispatch({ tasks, tasksRead = 'done', staff, onRefre
         </Callout>
       ) : null}
 
+      {tasksRead !== 'done' || !openTasks.length ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {tasksRead === 'loading' ? 'Loading tasks…' : tasksRead === 'failed'
+            ? 'Tasks could not be refreshed. Use Refresh tasks to try again.' : 'No open tasks.'}
+          {tasksRead !== 'done' && openTasks.length ? ' Showing the last loaded tasks.' : null}
+        </p>
+      ) : null}
       <FormGrid columns={3}>
         <Field label="Open task" htmlFor="dispatch-task">
-          <NativeSelect id="dispatch-task" aria-label="Housekeeping task" value={taskId} onChange={event => { noteUnsaved.current = false; if (checking.current?.result !== 'unknown') noteCheck(null); else checking.current.noteChanged = true; setSendProblem(null); setDiscardProblem(null); setTaskId(event.target.value); setStaffId(tasks.find(task => task.id === event.target.value)?.assignedTo?.id || ''); }}>
+          <NativeSelect id="dispatch-task" aria-label="Housekeeping task" value={taskId} onChange={event => {
+            const next = event.target.value;
+            if (next === taskId) return;
+            // Switch the whole draft together. A save can precede the revision effect.
+            noteUnsaved.current = false;
+            setNotes('');
+            setInspected(false);
+            if (checking.current?.result !== 'unknown') noteCheck(null);
+            else checking.current.noteChanged = true;
+            setSendProblem(null);
+            setDiscardProblem(null);
+            setTaskId(next);
+            setStaffId(tasks.find(task => task.id === next)?.assignedTo?.id || '');
+          }}>
             <option value="">Select open task</option>
             {openTasks.map(task => <option key={task.id} value={task.id}>Room {task.room?.roomNumber} · {humanize(task.taskType)} · {humanize(task.status)}</option>)}
           </NativeSelect>

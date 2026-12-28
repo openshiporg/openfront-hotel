@@ -39,11 +39,16 @@ export function HousekeepingPage() {
   const selectedStatus = searchParams?.get('status') || 'all';
   const selectedStaff = searchParams?.get('staff') || 'all';
 
+  // Dispatch, the board and the page can request overlapping snapshots.
+  // An older reply must not restore a previous assignee or end a newer read.
+  const latestRead = React.useRef(0);
   const fetchData = React.useCallback(async () => {
+    const read = ++latestRead.current;
     setLoading(true);
     setError(null);
     try {
       const data: any = await getHousekeepingWorkspace();
+      if (read !== latestRead.current) return;
 
       const mappedRooms: HousekeepingRoom[] = (data.rooms || []).map((r: any) => ({
         id: r.id,
@@ -100,12 +105,13 @@ export function HousekeepingPage() {
       setStaff(mappedStaff);
       setMetrics(metrics);
     } catch (error) {
+      if (read !== latestRead.current) return;
       console.error('Failed to load housekeeping data:', error);
       const message = error instanceof Error ? error.message : 'Unable to load housekeeping data.';
       setError(message);
       toast.error('Housekeeping workspace unavailable', { description: message });
     } finally {
-      setLoading(false);
+      if (read === latestRead.current) setLoading(false);
     }
   }, []);
 
