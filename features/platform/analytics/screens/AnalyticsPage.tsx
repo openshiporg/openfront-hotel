@@ -29,36 +29,54 @@ function reportRange(period: string, businessDate: string) {
 export function AnalyticsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const selectedPeriod = searchParams?.get('period') || '30d';
-  const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  const [report, setReport] = React.useState<OperationalReport | null>(null);
+  const period = searchParams?.get('period');
+  const selectedPeriod = REPORT_PERIODS.find(option => option.value === period)?.value ?? '30d';
+  const latestRead = React.useRef(0);
+  const [result, setResult] = React.useState<{
+    period: string;
+    read: number;
+    report: OperationalReport | null;
+    error: string | null;
+  } | null>(null);
+  const current = result?.period === selectedPeriod ? result : null;
+  const loading = !current;
+  const report = current?.report;
+  const error = current?.error;
   const [businessDate, setBusinessDate] = React.useState(() => {
     const now = new Date();
     return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
   });
 
   const fetchData = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    const read = ++latestRead.current;
+    setResult(null);
     try {
       const { start, end } = reportRange(selectedPeriod, businessDate);
       const report = await getOperationalReport(start.toISOString(), end.toISOString()) as OperationalReport;
-      setReport(report);
-      const reportedBusinessDate = report.summary.businessDate;
-      if (reportedBusinessDate.slice(0, 10) !== businessDate.slice(0, 10)) setBusinessDate(reportedBusinessDate);
+      if (read !== latestRead.current) return;
+      const { summary } = report;
+      // The first read may be anchored to the device day, not the hotel's open day.
+      if (summary.businessDate.slice(0, 10) !== businessDate.slice(0, 10)) {
+        setBusinessDate(summary.businessDate);
+        return;
+      }
+      if (Date.parse(summary.start) !== start.getTime() || Date.parse(summary.end) !== end.getTime()) {
+        throw new Error('The returned report does not match the requested period.');
+      }
+      setResult({ period: selectedPeriod, read, report, error: null });
     } catch (error) {
+      if (read !== latestRead.current) return;
       console.error('Failed to fetch operational report:', error);
-      setReport(null);
-      const message = error instanceof Error ? error.message : 'Source records could not be aggregated.';
-      setError(message);
+      const message = error instanceof Error && error.message ? error.message : 'Source records could not be aggregated.';
+      setResult({ period: selectedPeriod, read, report: null, error: message });
       toast.error('Report unavailable', { description: message });
-    } finally {
-      setLoading(false);
     }
   }, [selectedPeriod, businessDate]);
 
-  React.useEffect(() => { void fetchData(); }, [fetchData]);
+  React.useEffect(() => {
+    void fetchData();
+    return () => { latestRead.current++; };
+  }, [fetchData]);
 
   const handlePeriodChange = (period: string) => {
     const params = new URLSearchParams(searchParams?.toString() || '');
@@ -70,17 +88,18 @@ export function AnalyticsPage() {
     <PlatformPage
       title="Analytics"
       description="Occupancy, ADR, RevPAR, posted revenue, tax, payments, refunds and folio exposure — derived from source records."
-      meta={<MetaItem icon={CalendarDays}>Business date {formatStay(businessDate)}</MetaItem>}
+      meta={report && <MetaItem icon={CalendarDays}>Business date {formatStay(report.summary.businessDate)}</MetaItem>}
       actions={(
         <>
           <Segmented label="Reporting period" value={selectedPeriod} onChange={handlePeriodChange} options={REPORT_PERIODS.map((period) => ({ value: period.value, label: period.label }))} />
           <Button variant="outline" size="sm" onClick={fetchData} disabled={loading}><RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />Refresh</Button>
-          <Button variant="outline" size="sm" disabled={!report} onClick={() => report && downloadReport(report)}><Download aria-hidden="true" />Export CSV</Button>
+          <Button variant="outline" size="sm" disabled={!report} onClick={() => report && current.read === latestRead.current && downloadReport(report)}><Download aria-hidden="true" />Export CSV</Button>
         </>
       )}
     >
-      {error ? <WorkspaceError message={error} onRetry={fetchData} title="Report unavailable" /> : null}
-      <ExecutiveDashboard report={report} selectedPeriod={selectedPeriod} onPeriodChange={handlePeriodChange} onRefresh={fetchData} loading={loading} />
+      {error ? <WorkspaceError message={error} onRetry={fetchData} title="Report unavailable" /> : (
+        <ExecutiveDashboard report={report ?? null} selectedPeriod={selectedPeriod} onPeriodChange={handlePeriodChange} onRefresh={fetchData} loading={loading} />
+      )}
     </PlatformPage>
   );
 }
