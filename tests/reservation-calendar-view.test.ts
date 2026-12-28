@@ -144,3 +144,55 @@ test('only successful reads advance the grid date; retry requests the failed ran
   calls[3].resolve({ rooms: [], reservations: [] }); await settle(); calls[1].resolve({ rooms: [room], reservations: [] }); await settle()
   assert.equal(child().loadedStart, calls[3].start); assert.deepEqual(child().rooms, []); assert.equal(child().readFailed, false)
 })
+
+const twins = ['BK-AABBCCDDEEFF', 'BK-AABBCCDDEEFA'].map((confirmationNumber, i) => ({
+  ...long, id: String(i), guestName: 'Sam Lee', confirmationNumber, checkOutDate: '2026-12-27',
+  roomId: 'r' + i, roomNumber: String(101 + i),
+}))
+const twinRooms = twins.map(s => ({ id: s.roomId, roomNumber: s.roomNumber }))
+function missedLinks() {
+  const desk = mount('reservations/components/FrontDesk.tsx', 'FrontDesk', { reservations: twins, businessDate: '2026-12-28' })
+  desk.part('FilterTabs').onChange('not_arrived')
+  const links = desk.view().filter(n => n.props.href?.startsWith('/dashboard/platform/reservations?'))
+  assert.equal(links.length, 2)
+  return links.map(n => ({ label: n.props['aria-label'], params: new URL(n.props.href, 'https://hotel.test').searchParams }))
+}
+
+test('same-name Not arrived links identify the confirmation they actually open', () => {
+  missedLinks().forEach(({ label, params }, i) => {
+    assert.equal(params.get('date'), start); assert.equal(params.get('search'), twins[i].confirmationNumber)
+    assert.match(label, /Open in calendar.*Sam Lee/); assert.ok(label.includes(twins[i].confirmationNumber))
+  })
+})
+
+test('linked stay, Clear and fresh return distinguish two identically dated stays by confirmation', () => {
+  for (const { params } of missedLinks()) {
+    const open = () => calendar({ rooms: twinRooms, reservations: twins, initialDate: params.get('date'), initialSearch: params.get('search') })
+    const names = (p: ReturnType<typeof open>) => p.view().filter(n => n.props.role === 'button').map(n => n.props['aria-label'])
+    const p = open(); const selected = params.get('search')!
+    assert.equal(names(p).length, 1); assert.ok(names(p)[0].includes(selected)); assert.doesNotMatch(p.says(), /No stays match/)
+    p.button('Clear').onClick(); assert.equal(p.part('WorkspaceControls').search, '')
+    assert.equal(names(p).length, 2); twins.forEach((stay, i) => assert.ok(names(p)[i].includes(stay.confirmationNumber)))
+    assert.equal(names(open()).length, 1); assert.ok(names(open())[0].includes(selected))
+  }
+})
+
+test('a missing linked stay is a search miss, not missing rooms; Clear restores the calendar', () => {
+  for (const rooms of [twinRooms, []]) {
+    const p = calendar({ rooms, reservations: rooms.length ? twins.slice(1) : [], initialDate: start, initialSearch: twins[0].confirmationNumber })
+    assert.match(p.says(), /No stays match this search in the current view/); assert.equal(p.part('WorkspaceEmpty'), undefined)
+    assert.ok(p.find(n => n.props.role === 'status' && words(n).includes('Clear the filters')))
+    p.button('Clear').onClick(); assert.doesNotMatch(p.says(), /No stays match/)
+    if (rooms.length) assert.match(p.says(), /1 stay in view/)
+    else assert.equal(p.part('WorkspaceEmpty').title, 'No rooms configured')
+  }
+})
+
+test('no search miss before a matching read, on failure or with a blank search', () => {
+  const p = calendar({ rooms: twinRooms, loadedStart: null, initialDate: start, initialSearch: 'absent' })
+  assert.doesNotMatch(p.says(), /No stays match/)
+  p.props.loadedStart = iso(start); p.props.loading = true; assert.doesNotMatch(p.says(), /No stays match/)
+  p.props.loading = false; p.props.readFailed = true; assert.doesNotMatch(p.says(), /No stays match/)
+  p.props.readFailed = false; assert.match(p.says(), /No stays match/)
+  p.part('WorkspaceControls').onSearchChange('  '); assert.doesNotMatch(p.says(), /No stays match/)
+})

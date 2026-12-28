@@ -468,6 +468,7 @@ export function ReservationCalendar({
   // Keep the header mounted for measurement while the mirrored stays synchronize.
   const hasGrid = (loadedStart === undefined || loadedStart === viewStart.toISOString())
     && gridSource === reservations;
+  const noSearchMatch = hasGrid && !loading && !readFailed && Boolean(search.trim()) && inViewCount === 0;
   const legendStatuses: ReservationStatus[] = ['pending', 'confirmed', 'checked_in', 'checked_out', 'no_show'];
 
   return (
@@ -511,6 +512,12 @@ export function ReservationCalendar({
           </WorkspaceControls>
         </PanelToolbar>
 
+        {noSearchMatch ? (
+          <p role="status" className="border-b px-4 py-3 text-sm sm:px-5">
+            No stays match this search in the current view. Clear the filters to see all stays for these dates.
+          </p>
+        ) : null}
+
         {hasGrid && conflictCount > 0 ? (
           <div className="border-b px-4 py-3 sm:px-5">
             <Callout tone="warning" title={`${conflictCount} reservations overlap on the same room in this view`}>
@@ -519,7 +526,7 @@ export function ReservationCalendar({
           </div>
         ) : null}
 
-        {hasGrid && rowDefinitions.length === 0 && !loading && !readFailed ? (
+        {hasGrid && rowDefinitions.length === 0 && !loading && !readFailed && !noSearchMatch ? (
           <WorkspaceEmpty
             icon={CalendarDays}
             title={filtered ? 'No rooms match these filters' : 'No rooms configured'}
@@ -604,7 +611,7 @@ export function ReservationCalendar({
                             onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handleSelectReservation(reservation); } }}
                             role="button"
                             tabIndex={0}
-                            aria-label={`${reservation.guestName}, ${statusMeta('booking', reservation.status).label}, ${formatStayRange(reservation.checkInDate, reservation.checkOutDate)}`}
+                            aria-label={`${reservation.guestName}, ${statusMeta('booking', reservation.status).label}, ${formatStayRange(reservation.checkInDate, reservation.checkOutDate)}, confirmation ${reservation.confirmationNumber}`}
                           >
                             {DATE_AMENDABLE_STATUSES.has(reservation.status) ? <>
                               <div className="absolute inset-y-0 left-0 z-10 w-2 cursor-ew-resize" onMouseDown={(event) => handleStartDrag(event, reservation, 'resize-start')} />

@@ -532,7 +532,7 @@ function QueueRow({
         <div className="flex shrink-0 items-center justify-end gap-1.5 pl-11 xl:min-w-[13.5rem] xl:pl-0">
           {view === 'not_arrived' ? (
             <Button size="sm" variant="outline" asChild>
-              <Link href={`/dashboard/platform/reservations?${new URLSearchParams({ search: reservation.confirmationNumber, date: utcDayKey(reservation.checkInDate) })}`} aria-label={`Open ${reservation.guestName} in calendar`}><CalendarDays aria-hidden="true" />Open in calendar</Link>
+              <Link href={`/dashboard/platform/reservations?${new URLSearchParams({ search: reservation.confirmationNumber, date: utcDayKey(reservation.checkInDate) })}`} aria-label={`Open in calendar: ${reservation.guestName}, confirmation ${reservation.confirmationNumber}`}><CalendarDays aria-hidden="true" />Open in calendar</Link>
             </Button>
           ) : <>
           {primary}
