@@ -22,7 +22,7 @@ const MONEY_FIELDS = new Set(['unitCostMinor', 'laborCostMinor']);
 const COMMAND_LABELS: Record<string, string> = { plan: 'Plan vendor & deadline', acknowledge: 'Acknowledge work order', order_part: 'Order a part', part_status: 'Update part status', labor: 'Record labor cost' };
 
 /** Vendor, deadline, parts and labor facts for one maintenance request. Loads on expand. */
-export default function MaintenanceCommercialPanel({ requestId }: { requestId: string }) {
+export default function MaintenanceCommercialPanel({ requestId, issue }: { requestId: string; issue: string }) {
   const [record, setRecord] = React.useState<any>(null);
   const [command, setCommand] = React.useState('plan');
   const [values, setValues] = React.useState<Record<string, string>>({});
@@ -54,12 +54,20 @@ export default function MaintenanceCommercialPanel({ requestId }: { requestId: s
     setRecord(await loadMaintenanceCommercial(requestId));
     setFeedback({ tone: 'info', text: 'Work order reloaded. Check whether your change is already recorded before sending it.' });
   });
-  const load = () => { if (!record && !busy) void run(async () => setRecord(await loadMaintenanceCommercial(requestId))); };
+  // Opening and retrying can happen before React commits the busy state.
+  const reading = React.useRef(false);
+  const load = () => {
+    if (record || busy || reading.current) return;
+    reading.current = true;
+    void run(async () => setRecord(await loadMaintenanceCommercial(requestId)))
+      .finally(() => { reading.current = false; });
+  };
+  const context = `${issue} · Request ${requestId}`;
 
   return (
-    <Disclosure title="Work order" description="Vendor, repair deadline, parts and labor" icon={Truck} onOpen={load} badge={record?.overdue ? <StatusPill tone="danger" label="Overdue" /> : null} className="bg-muted/10">
+    <Disclosure title={`Work order · ${context}`} description="Vendor, repair deadline, parts and labor" icon={Truck} onOpen={load} badge={record?.overdue ? <StatusPill tone="danger" label="Overdue" /> : null} className="bg-muted/10">
       {!record ? (
-        feedback ? <WorkspaceError title="Work order could not be loaded" message={feedback.text} onRetry={load} /> : <div className="h-20 animate-pulse rounded-md bg-muted/60" role="status" aria-label="Loading work order" />
+        feedback ? <WorkspaceError title="Work order could not be loaded" message={feedback.text} onRetry={load} /> : <div className="h-20 animate-pulse rounded-md bg-muted/60" role="status" aria-label={`Loading work order · ${context}`} />
       ) : (
         <div className="space-y-5">
           <DetailList
@@ -84,7 +92,7 @@ export default function MaintenanceCommercialPanel({ requestId }: { requestId: s
           ) : null}
           <FormNote>Staff-recorded work-order facts. This does not send an order, pay a vendor, or release a room — the inspection workflow still controls availability.</FormNote>
 
-          <form className="space-y-4 rounded-lg border p-4" onSubmit={event => { event.preventDefault(); void run(save); }}>
+          <form aria-label={`Work order · ${context}`} className="space-y-4 rounded-lg border p-4" onSubmit={event => { event.preventDefault(); void run(save); }}>
             <Field label="Change" htmlFor={`commercial-command-${requestId}`} className="max-w-sm">
               <NativeSelect id={`commercial-command-${requestId}`} value={command} onChange={event => { setCommand(event.target.value); setValues({}); }}>
                 {Object.keys(fields).map(value => <option value={value} key={value}>{COMMAND_LABELS[value] || humanize(value)}</option>)}

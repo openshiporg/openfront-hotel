@@ -181,3 +181,66 @@ test('work order: a failed read can be tried again, and after a refusal it can b
   await submit()
   assert.deepEqual([sent.map(payload => payload.expectedRevision), panel.part('ActionMessage').feedback.tone], [[0, 1], 'success'])
 })
+
+const planPanel = (props: object, read: (id: string) => Promise<unknown>) =>
+  mount(`${P}maintenance/MaintenanceCommercialPanel.tsx`, 'default', props, { loadMaintenanceCommercial: read })
+const planRecord = (id: string, vendorName = '') => ({ request: { id }, commercial: { revision: vendorName ? 1 : 0, vendorName, parts: [] }, history: [] })
+
+test('vendor plan: matching issues and similar room numbers retain their own request identity', async () => {
+  const issues = [tap, issue('m2', tap.title, '101A'), issue('m3', tap.title, '101')]
+  const desk = mount(`${P}maintenance/screens/MaintenancePage.tsx`, 'MaintenancePage', {}, { getMaintenanceWorkspace: page(...issues) })
+  await desk.settle()
+  const panels = desk.parts('../MaintenanceCommercialPanel')
+  assert.equal(panels.length, 3)
+  for (const [i, row] of issues.entries()) {
+    const calls: string[] = [], result = later<any>()
+    const panel = planPanel(panels[i].props, async id => { calls.push(id); return result.promise })
+    const context = `Leaking tap · Room ${row.room.roomNumber} · Request ${row.id}`
+    const summary = panel.part('Disclosure')
+    assert.equal(summary.title, 'Work order · ' + context)
+    summary.onOpen(); assert.deepEqual(calls, [row.id])
+    assert.equal(panel.part('div')['aria-label'], 'Loading work order · ' + context)
+    assert.equal(panel.part('DetailList'), undefined)
+    result.resolve(planRecord(row.id)); await panel.settle()
+    assert.equal(panel.part('form')['aria-label'], summary.title)
+    assert.equal(panel.part('DetailList').items[0].value, 'Not assigned')
+    assert.ok(panel.parts('FieldInput').some(n => n.props.id === row.id + '-vendorName'))
+  }
+})
+
+test('vendor plan: two retry clicks share one read; another failure still permits a fresh retry', async () => {
+  const pending = later<any>(), calls: string[] = []
+  const panel = planPanel({ requestId: 'm1', issue: 'Tap' }, async id => {
+    calls.push(id)
+    if (calls.length < 3) return offline()
+    return pending.promise
+  })
+  panel.part('Disclosure').onOpen(); await panel.settle()
+  for (const count of [2, 3]) {
+    assert.equal(panel.part('WorkspaceError')?.message, 'offline')
+    assert.equal(panel.part('DetailList'), undefined)
+    const retry = panel.part('WorkspaceError').onRetry
+    retry(); retry()
+    assert.deepEqual(calls, Array(count).fill('m1'))
+    assert.equal(panel.part('WorkspaceError'), undefined)
+    assert.equal(panel.part('DetailList'), undefined)
+    await panel.settle()
+  }
+  assert.equal(panel.part('div').role, 'status')
+  pending.resolve(planRecord('m1', 'North')); await panel.settle()
+  panel.part('Disclosure').onOpen(); await panel.settle()
+  assert.equal(calls.length, 3); assert.equal(panel.part('DetailList').items[0].value, 'North')
+})
+
+test('vendor plan: independent reads and drafts stay on their own panels when reopened', async () => {
+  const reads = [later<any>(), later<any>()]
+  const panels = reads.map((read, i) => planPanel({ requestId: String(i), issue: 'Tap' }, async () => read.promise))
+  const field = (i: number) => panels[i].parts('FieldInput').find(n => n.props.id === i + '-vendorName')!.props
+  for (const panel of panels) panel.part('Disclosure').onOpen()
+  for (const i of [1, 0]) {
+    reads[i].resolve(planRecord(String(i))); await panels[i].settle()
+    field(i).onChange({ target: { value: 'Draft ' + i } })
+  }
+  for (const panel of panels) panel.part('Disclosure').onOpen()
+  assert.deepEqual([field(0).value, field(1).value], ['Draft 0', 'Draft 1'])
+})

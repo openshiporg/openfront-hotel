@@ -235,7 +235,7 @@ export function MaintenancePage() {
                         </DropdownMenu>
                       </div>
                     </div>
-                    <div className="mt-3"><MaintenanceCommercialPanel requestId={request.id} /></div>
+                    <div className="mt-3"><MaintenanceCommercialPanel requestId={request.id} issue={issueLabel(request)} /></div>
                   </li>
                 );
               })}
