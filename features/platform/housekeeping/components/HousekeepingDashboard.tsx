@@ -308,7 +308,7 @@ export function HousekeepingDashboard({
                               <DropdownMenuItem onSelect={() => onScheduleTask(room.id, 'turn_down')}><Moon aria-hidden="true" />Schedule turn-down</DropdownMenuItem>
                             </> : null}
                             {onReportIssue ? (
-                              <DropdownMenuItem onSelect={() => onReportIssue(room.id)}><Wrench aria-hidden="true" />Report maintenance issue</DropdownMenuItem>
+                              <DropdownMenuItem aria-label={`Report maintenance issue for room ${room.roomNumber}`} onSelect={() => onReportIssue(room.id)}><Wrench aria-hidden="true" />Report maintenance issue</DropdownMenuItem>
                             ) : null}
                           </DropdownMenuContent>
                         </DropdownMenu>

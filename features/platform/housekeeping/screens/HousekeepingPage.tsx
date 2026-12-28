@@ -107,7 +107,7 @@ export function HousekeepingPage() {
     } catch (error) {
       if (read !== latestRead.current) return;
       console.error('Failed to load housekeeping data:', error);
-      const message = error instanceof Error ? error.message : 'Unable to load housekeeping data.';
+      const message = error instanceof Error && error.message.trim() ? error.message : 'Unable to load housekeeping data.';
       setError(message);
       toast.error('Housekeeping workspace unavailable', { description: message });
     } finally {
@@ -210,7 +210,7 @@ export function HousekeepingPage() {
             <WorkspaceTabsTrigger value="skills">Staff skills</WorkspaceTabsTrigger>
           </WorkspaceTabsList>
           <WorkspaceTabsContent value="dispatch" className="p-4 sm:p-5"><HousekeepingDispatch tasks={tasks} tasksRead={loading ? 'loading' : error ? 'failed' : 'done'} staff={staff} onRefresh={fetchData} /></WorkspaceTabsContent>
-          <WorkspaceTabsContent value="outages" className="p-4 sm:p-5"><RoomOutageControls rooms={rooms} /></WorkspaceTabsContent>
+          <WorkspaceTabsContent value="outages" className="p-4 sm:p-5"><RoomOutageControls rooms={rooms} roomsRead={loading ? 'loading' : error ? 'failed' : 'done'} /></WorkspaceTabsContent>
           <WorkspaceTabsContent value="services" className="p-4 sm:p-5"><StayServiceDesk rooms={rooms} staff={staff} /></WorkspaceTabsContent>
           <WorkspaceTabsContent value="skills" className="p-4 sm:p-5"><StaffCapabilityEditor /></WorkspaceTabsContent>
         </WorkspaceTabs>
