@@ -101,37 +101,61 @@ export default function PropertySettingsPage() {
   const dirty = changedKeys.size > 0;
   const sectionDirty = (id: SectionId) => SECTIONS.find((item) => item.id === id)!.keys.some((key) => changedKeys.has(key));
 
+  const latestLoad = React.useRef(0);
+  const submitting = React.useRef(false);
+  const [unconfirmed, setUnconfirmed] = React.useState(false);
   const load = React.useCallback(async () => {
+    const read = ++latestLoad.current;
     setLoading(true);
     setError(null);
     try {
       const workspace = await getPropertySettingsWorkspace();
+      if (read !== latestLoad.current) return;
       const next = toForm(workspace.settings);
       setSettingsState(workspace.state);
       setForm(next);
       setSaved(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Property settings could not be loaded.');
+      if (read !== latestLoad.current) return;
+      setError(cause instanceof Error && cause.message.trim() ? cause.message : 'Property settings could not be loaded.');
     } finally {
-      setLoading(false);
+      if (read === latestLoad.current) setLoading(false);
     }
   }, []);
-  React.useEffect(() => { void load(); }, [load]);
+  React.useEffect(() => {
+    void load();
+    return () => { latestLoad.current++; };
+  }, [load]);
 
   const save = async () => {
+    if (submitting.current || !dirty || unconfirmed) return;
     const invalidMoney = MONEY_KEYS.find((key) => dollars(form[key]) === null);
     if (invalidMoney) { toast.error('Settings not saved', { description: 'Enter dollar amounts like 25 or 25.50.' }); document.getElementById(invalidMoney)?.focus(); return; }
+    submitting.current = true;
     setSaving(true);
     try {
       const cents = Object.fromEntries(MONEY_KEYS.map((key) => [key, String(dollars(form[key]))]));
-      unwrapAction(await updatePropertySettingsAction({ ...form, ...cents, taxRateBasisPoints: Number(form.taxRateBasisPoints), serviceFeeMinor: Number(cents.serviceFeeMinor) }));
-      setSaved(form);
+      const receipt = unwrapAction(await updatePropertySettingsAction({ ...form, ...cents, taxRateBasisPoints: Number(form.taxRateBasisPoints), serviceFeeMinor: Number(cents.serviceFeeMinor) }));
+      // The action trims the name and lowercases the trimmed email. Only replace
+      // submitted values still in the editor, never text entered during the save.
+      if (String(receipt?.id) !== '1' || receipt.propertyName !== form.propertyName.trim() || receipt.contactEmail !== form.contactEmail.trim().toLowerCase()) {
+        setUnconfirmed(true);
+        return;
+      }
+      const confirmed = { ...form, propertyName: receipt.propertyName, contactEmail: receipt.contactEmail };
+      setSaved(confirmed);
+      setForm(current => ({
+        ...current,
+        propertyName: current.propertyName === form.propertyName ? confirmed.propertyName : current.propertyName,
+        contactEmail: current.contactEmail === form.contactEmail ? confirmed.contactEmail : current.contactEmail,
+      }));
       setSettingsState('configured');
-      toast.success('Property settings saved');
+      toast.success('Submitted settings saved. Later edits are not included.');
       router.refresh();
     } catch (cause) {
       toast.error('Settings not saved', { description: cause instanceof Error ? cause.message : 'Validation failed.' });
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   };
@@ -147,11 +171,11 @@ export default function PropertySettingsPage() {
   const selectedIcon = LOGO_ICONS.find((icon) => icon.lightSvg === logoIcon)
   // Leaving with unsaved edits asks first.
   React.useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !saving && !unconfirmed) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [dirty, saving, unconfirmed]);
   const enabled = (key: Key) => form[key] === 'true';
   const minor = (key: Key) => (isMoneyKey(key) ? dollars(form[key]) : Number(form[key])) || 0;
 
@@ -218,18 +242,22 @@ export default function PropertySettingsPage() {
       description="Property details, stay policies, pricing and storefront branding."
       meta={!loading && !error ? (
         <StatusPill
-          tone={dirty ? 'warning' : settingsState === 'configured' ? 'success' : 'neutral'}
-          label={dirty ? `${changedKeys.size} unsaved ${changedKeys.size === 1 ? 'change' : 'changes'}` : settingsState === 'configured' ? 'All changes saved' : 'Not set up'}
+          tone={dirty || saving || unconfirmed ? 'warning' : settingsState === 'configured' ? 'success' : 'neutral'}
+          label={unconfirmed ? 'Save unconfirmed' : saving ? 'Saving settings…' : dirty ? `${changedKeys.size} unsaved ${changedKeys.size === 1 ? 'change' : 'changes'}` : settingsState === 'configured' ? 'All changes saved' : 'Not set up'}
         />
       ) : null}
       actions={!loading && !error ? <>
-        <Button type="button" variant="outline" size="sm" disabled={!dirty || saving} onClick={() => setForm(saved)}><RotateCcw aria-hidden="true" />Discard</Button>
-        <Button type="submit" form="property-settings-form" size="sm" className="hidden md:inline-flex" disabled={!dirty || saving}>{saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}Save Changes</Button>
+        <Button type="button" variant="outline" size="sm" disabled={!dirty || saving || unconfirmed} onClick={() => setForm(saved)}><RotateCcw aria-hidden="true" />Discard</Button>
+        <Button type="submit" form="property-settings-form" size="sm" className="hidden md:inline-flex" disabled={!dirty || saving || unconfirmed}>{saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}Save Changes</Button>
       </> : null}
     >
       {error ? <WorkspaceError message={error} onRetry={load} title="Property settings unavailable" /> : loading ? <WorkspaceLoading label="Loading property settings" rows={6} /> : (
           <form id="property-settings-form" onSubmit={(event) => { event.preventDefault(); void save(); }} className="min-w-0 max-w-5xl space-y-6 pb-24 md:pb-0">
-            {settingsState === 'missing' ? (
+            {unconfirmed ? (
+              <Callout tone="warning" title="Save unconfirmed" role="alert">
+                The returned property details did not match. Copy your edits, then reload to check what was saved before making more changes.
+              </Callout>
+            ) : settingsState === 'missing' ? (
               <Callout tone="info" icon={Building2} title="Property settings are not set up yet" role="status">
                 Complete the required fields and save. Until then, the storefront shows a generic name and the default theme.
               </Callout>
@@ -473,7 +501,7 @@ export default function PropertySettingsPage() {
             <div className="md:hidden">
               <StoreSettingsSaveBar
                 isSaving={saving}
-                button={<Button type="submit" disabled={!dirty || saving}>{saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}Save Changes</Button>}
+                button={<Button type="submit" disabled={!dirty || saving || unconfirmed}>{saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}Save Changes</Button>}
               />
             </div>
           </form>
