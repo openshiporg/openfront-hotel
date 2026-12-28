@@ -39,11 +39,20 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
   const [feedback, setFeedback] = React.useState<Feedback>(null);
   const [busy, setBusy] = React.useState(false);
 
+  const latestRead = React.useRef(0);
   const loadRegister = React.useCallback(() => {
+    const read = ++latestRead.current;
     setRegisterError(null);
-    getStayRegisterAction(bookingId).then(setRegister).catch(error => setRegisterError(error instanceof Error ? error.message : 'The stay register could not be read.'));
+    getStayRegisterAction(bookingId)
+      .then(result => { if (read === latestRead.current) setRegister(result); })
+      .catch(error => {
+        if (read === latestRead.current) setRegisterError(error instanceof Error ? error.message : 'The stay register could not be read.');
+      });
   }, [bookingId]);
-  React.useEffect(() => { loadRegister(); }, [loadRegister]);
+  React.useEffect(() => {
+    loadRegister();
+    return () => { latestRead.current++; };
+  }, [loadRegister]);
   // When the reservation is reloaded with a new departure, follow it.
   React.useEffect(() => {
     setDeparture(checkOutDate.slice(0, 10));
@@ -172,7 +181,9 @@ export function InHouseStayControls({ bookingId, checkInDate, checkOutDate, onSa
               </li>
             ))}
           </ul>
-        ) : <p className="rounded-md border border-dashed px-3 py-3 text-center text-xs text-muted-foreground">No occupants registered yet.</p>}
+        ) : <p className="rounded-md border border-dashed px-3 py-3 text-center text-xs text-muted-foreground">
+          {register.occupants.length ? 'No active occupants. See Registration and room history for departures.' : 'No occupants registered yet.'}
+        </p>}
       </SubSection>
 
       <SubSection title="Manual keys" description="Staff custody of physical keys. This does not program or revoke door access.">

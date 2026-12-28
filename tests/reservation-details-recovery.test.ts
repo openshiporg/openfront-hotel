@@ -94,6 +94,42 @@ test('keys and occupants: never "none" while unread or after a failed read, and 
   assert.match(failed.says(), /TAG-7/); assert.equal(failed.has('WorkspaceError'), false)
 })
 
+test('occupant display: prior departures are not a never-used register', async () => {
+  const previous = { id: 'past', name: 'Former', departedAt: '2026-12-26T10:00:00Z' }
+  const left = await controls({ getStayRegisterAction: async () => ({ occupants: [previous], keys: [] }) })
+  assert.match(left.says(), /No active occupants. See Registration and room history for departures./)
+  assert.match(left.says(), /Former departed/)
+  assert.doesNotMatch(left.says(), /No occupants registered yet|Nothing recorded yet/)
+  const mixed = await controls({ getStayRegisterAction: async () => ({ occupants: [previous, ...register.occupants], keys: [] }) })
+  assert.match(mixed.says(), /Ana Diaz/); assert.match(mixed.says(), /Former departed/)
+  assert.doesNotMatch(mixed.says(), /No active occupants|No occupants registered yet/)
+})
+
+for (const first of ['empty', 'failure', 'populated']) {
+  test('occupant display: older ' + first + ' retry cannot replace the latest register', async () => {
+    const older = later<any>(), newest = later<any>(), asked: string[] = []
+    const reads = [offline, () => older.promise, () => newest.promise, async () => register]
+    const desk = await controls({ getStayRegisterAction: (id: string) => { asked.push(id); return reads.shift()!() } })
+    const retry = desk.part('WorkspaceError').onRetry
+    retry(); retry(); await settle()
+    assert.deepEqual(asked, ['b1', 'b1', 'b1'])
+    assert.match(desk.says(), /Loading occupants/); assert.equal(desk.has('WorkspaceError'), false)
+    if (first === 'empty') {
+      newest.resolve(register); await settle(); assert.match(desk.says(), /Ana Diaz/)
+      older.resolve({ occupants: [], keys: [] }); await settle()
+      assert.match(desk.says(), /Ana Diaz/); assert.doesNotMatch(desk.says(), /No occupants registered/)
+    } else {
+      if (first === 'failure') older.reject(new Error('Old failure'))
+      else older.resolve(register)
+      await settle(); assert.match(desk.says(), /Loading occupants/)
+      assert.doesNotMatch(desk.says(), /Ana Diaz|Old failure|No occupants registered/)
+      newest.reject(new Error('Latest failed')); await settle()
+      assert.match(desk.says(), /Latest failed/); assert.doesNotMatch(desk.says(), /Ana Diaz/)
+      await desk.retry(); assert.match(desk.says(), /Ana Diaz/)
+    }
+  })
+}
+
 test('keys and occupants: a stay that really has none still says so', async () => {
   const empty = await controls({ getStayRegisterAction: async () => ({ occupants: [], keys: [] }) })
   assert.match(empty.says(), /No occupants registered yet/); assert.match(empty.says(), /No keys outstanding/); assert.match(empty.says(), /Nothing recorded yet/)
