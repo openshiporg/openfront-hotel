@@ -99,6 +99,7 @@ export function ReservationsPage() {
   const [rooms, setRooms] = React.useState<ReservationCalendarRoom[]>([]);
   const [businessDate, setBusinessDate] = React.useState<string | null>(null);
   const [timeZone, setTimeZone] = React.useState<string | null>(null);
+  const [loadedStart, setLoadedStart] = React.useState<string | null>(null);
   const [visibleRange, setVisibleRange] = React.useState(initialCalendarRange);
 
   const handleViewRangeChange = React.useCallback((start: Date, end: Date) => {
@@ -142,13 +143,14 @@ export function ReservationsPage() {
         };
       });
 
+      setLoadedStart(start);
       setReservations(mappedReservations);
       setRooms(data.rooms || []);
       if (data.businessDate) setBusinessDate(String(data.businessDate));
       setTimeZone(data.timeZone || null);
     } catch (error) {
       if (requestId !== latestRequest.current) return;
-      const message = error instanceof Error ? error.message : 'Unable to load reservation calendar data.';
+      const message = error instanceof Error && error.message.trim() ? error.message : 'Unable to load reservation calendar data.';
       setError(message);
       toast.error('Reservation calendar unavailable', { description: message });
     } finally {
@@ -243,6 +245,8 @@ export function ReservationsPage() {
         reservations={reservations}
         rooms={rooms}
         loading={loading}
+        loadedStart={loadedStart}
+        readFailed={Boolean(error)}
         onRefresh={fetchCalendarData}
         onViewRangeChange={handleViewRangeChange}
         onUpdateStayDates={handleUpdateStayDates}

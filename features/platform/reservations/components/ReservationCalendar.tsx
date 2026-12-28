@@ -67,6 +67,9 @@ interface ReservationCalendarProps {
   reservations: ReservationCalendarReservation[];
   rooms: ReservationCalendarRoom[];
   loading?: boolean;
+  /** First day of the last successful 14-day read; null until one succeeds. */
+  loadedStart?: string | null;
+  readFailed?: boolean;
   onRefresh?: () => void;
   onViewRangeChange?: (start: Date, end: Date) => void;
   onUpdateStayDates?: (bookingId: string, checkInDate: string, checkOutDate: string) => Promise<void> | void;
@@ -191,6 +194,8 @@ export function ReservationCalendar({
   reservations,
   rooms,
   loading,
+  loadedStart,
+  readFailed,
   onRefresh,
   onViewRangeChange,
   onUpdateStayDates,
@@ -209,6 +214,11 @@ export function ReservationCalendar({
     followedBusinessDate.current = true;
     setViewStart(utcStartOfDay(businessDate));
   }, [businessDate]);
+  const jump = (days: number) => {
+    // A late first business date must not undo an explicit navigation choice.
+    followedBusinessDate.current = true;
+    setViewStart(current => addUtcDays(current, days));
+  };
   const [selectedReservationId, setSelectedReservationId] = React.useState<string | null>(null);
   const [manualCheckIn, setManualCheckIn] = React.useState('');
   const [manualCheckOut, setManualCheckOut] = React.useState('');
@@ -219,6 +229,7 @@ export function ReservationCalendar({
   const [roomTypeFilter, setRoomTypeFilter] = React.useState('all');
   const [channelFilter, setChannelFilter] = React.useState('all');
   const [internalReservations, setInternalReservations] = React.useState(reservations);
+  const [gridSource, setGridSource] = React.useState(reservations);
   const [dayWidth, setDayWidth] = React.useState(72);
   const [draggingId, setDraggingId] = React.useState<string | null>(null);
 
@@ -237,6 +248,7 @@ export function ReservationCalendar({
   React.useEffect(() => {
     internalReservationsRef.current = reservations;
     setInternalReservations(reservations);
+    setGridSource(reservations);
   }, [reservations]);
 
   React.useEffect(() => {
@@ -310,7 +322,7 @@ export function ReservationCalendar({
   }, [dayWidth, onUpdateStayDates, reservations]);
 
   const days = React.useMemo(() => Array.from({ length: VIEW_DAYS }, (_, index) => addUtcDays(viewStart, index)), [viewStart]);
-  const today = businessDate ? utcStartOfDay(businessDate) : utcStartOfDay();
+  const today = businessDate ? utcStartOfDay(businessDate) : null;
 
   const roomTypeOptions = React.useMemo(() => {
     const options = new Map<string, string>();
@@ -452,6 +464,10 @@ export function ReservationCalendar({
   const clearFilters = () => { setSearch(''); setStatusFilter('all'); setRoomTypeFilter('all'); setChannelFilter('all'); };
   const filtered = Boolean(search) || statusFilter !== 'all' || roomTypeFilter !== 'all' || channelFilter !== 'all';
   const rangeLabel = `${formatUtc(viewStart, { month: 'short', day: 'numeric' })} – ${formatUtc(addUtcDays(viewStart, VIEW_DAYS - 1), { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  // Room rows, bars and totals must all belong to the displayed fortnight.
+  // Keep the header mounted for measurement while the mirrored stays synchronize.
+  const hasGrid = (loadedStart === undefined || loadedStart === viewStart.toISOString())
+    && gridSource === reservations;
   const legendStatuses: ReservationStatus[] = ['pending', 'confirmed', 'checked_in', 'checked_out', 'no_show'];
 
   return (
@@ -460,13 +476,16 @@ export function ReservationCalendar({
         {loading ? <div className="absolute inset-x-0 top-0 z-30 h-0.5 animate-pulse bg-foreground/60" aria-hidden="true" /> : null}
         <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setViewStart(today)}>Today</Button>
+            <Button variant="outline" size="sm" disabled={!businessDate} onClick={() => today && setViewStart(today)}>Today</Button>
             <div className="flex items-center">
-              <Button variant="ghost" size="icon" className="size-8" aria-label="Previous two weeks" onClick={() => setViewStart(addUtcDays(viewStart, -VIEW_DAYS))}><ChevronLeft aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" className="size-8" aria-label="Next two weeks" onClick={() => setViewStart(addUtcDays(viewStart, VIEW_DAYS))}><ChevronRight aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon" className="size-8" aria-label="Previous two weeks" onClick={() => jump(-VIEW_DAYS)}><ChevronLeft aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon" className="size-8" aria-label="Next two weeks" onClick={() => jump(VIEW_DAYS)}><ChevronRight aria-hidden="true" /></Button>
             </div>
             <p className="text-sm font-semibold tabular-nums">{rangeLabel}</p>
-            <span className="text-xs text-muted-foreground">· {pluralize(inViewCount, 'stay')} in view</span>
+            <span role="status" className="text-xs text-muted-foreground">
+              {readFailed ? (hasGrid ? 'Refresh failed. Showing the last loaded calendar.' : 'Calendar unavailable for these dates.')
+                : loading || !hasGrid ? 'Loading calendar…' : `· ${pluralize(inViewCount, 'stay')} in view`}
+            </span>
           </div>
           {onRefresh ? (
             <Button variant="outline" size="sm" onClick={onRefresh} disabled={loading} className="self-start lg:self-auto">
@@ -492,7 +511,7 @@ export function ReservationCalendar({
           </WorkspaceControls>
         </PanelToolbar>
 
-        {conflictCount > 0 ? (
+        {hasGrid && conflictCount > 0 ? (
           <div className="border-b px-4 py-3 sm:px-5">
             <Callout tone="warning" title={`${conflictCount} reservations overlap on the same room in this view`}>
               Overlapping bars are outlined. Move or reassign one of each pair before arrival.
@@ -500,7 +519,7 @@ export function ReservationCalendar({
           </div>
         ) : null}
 
-        {rowDefinitions.length === 0 && !loading ? (
+        {hasGrid && rowDefinitions.length === 0 && !loading && !readFailed ? (
           <WorkspaceEmpty
             icon={CalendarDays}
             title={filtered ? 'No rooms match these filters' : 'No rooms configured'}
@@ -514,10 +533,10 @@ export function ReservationCalendar({
                 <div className="sticky left-0 z-10 flex items-end border-r bg-card px-3 pb-2 pt-3 text-xs sm:px-4 font-medium uppercase tracking-[0.06em] text-muted-foreground">Room</div>
                 <div ref={gridRef} className="grid grid-cols-14">
                   {days.map((day) => {
-                    const isToday = isSameUtcDay(day, today);
+                    const isToday = today && isSameUtcDay(day, today);
                     const weekend = [0, 6].includes(day.getUTCDay());
                     return (
-                      <div key={day.toISOString()} className={cn('border-l px-1 pb-2 pt-3 text-center', weekend && 'bg-muted/40')}>
+                      <div key={day.toISOString()} aria-current={isToday ? 'date' : undefined} title={formatUtc(day, { month: 'short', day: 'numeric', year: 'numeric' })} className={cn('border-l px-1 pb-2 pt-3 text-center', weekend && 'bg-muted/40')}>
                         <p className={cn('text-xs font-medium uppercase tracking-wide text-muted-foreground', isToday && 'text-foreground')}>{formatUtc(day, { weekday: 'short' })}</p>
                         <p className={cn('mx-auto mt-0.5 grid size-6 place-items-center rounded-full text-sm tabular-nums', isToday ? 'bg-foreground font-semibold text-background' : 'text-foreground')}>{formatUtc(day, { day: 'numeric' })}</p>
                       </div>
@@ -526,7 +545,7 @@ export function ReservationCalendar({
                 </div>
               </div>
 
-              {rowDefinitions.map((row) => {
+              {hasGrid && rowDefinitions.map((row) => {
                 const rowReservations = reservationsByRow.get(row.id) || [];
                 const metrics = rowMetrics.get(row.id);
                 const conflicts = metrics?.conflicts || new Set<string>();
@@ -546,7 +565,7 @@ export function ReservationCalendar({
                     <div className="relative" style={{ height: rowHeight }}>
                       <div className="pointer-events-none absolute inset-0 grid grid-cols-14" aria-hidden="true">
                         {days.map((day) => (
-                          <div key={day.toISOString()} className={cn('border-l', [0, 6].includes(day.getUTCDay()) && 'bg-muted/30', isSameUtcDay(day, today) && 'bg-sky-500/[0.05]')} />
+                          <div key={day.toISOString()} className={cn('border-l', [0, 6].includes(day.getUTCDay()) && 'bg-muted/30', today && isSameUtcDay(day, today) && 'bg-sky-500/[0.05]')} />
                         ))}
                       </div>
                       {rowReservations.map((reservation) => {
