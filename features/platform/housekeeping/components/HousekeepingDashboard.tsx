@@ -99,6 +99,7 @@ interface HousekeepingDashboardProps {
   onScheduleTask?: (roomId: string, taskType: 'deep_clean' | 'turn_down') => void;
   onRefresh?: () => void;
   loading?: boolean;
+  workloadReadFailed?: boolean;
   selectedFloor?: string;
   onFloorChange?: (floor: string) => void;
   selectedStatus?: string;
@@ -142,6 +143,7 @@ export function HousekeepingDashboard({
   onFloorChange,
   selectedStatus = 'all',
   onStatusChange,
+  workloadReadFailed = false,
   selectedStaff = 'all',
   onStaffChange,
 }: HousekeepingDashboardProps) {
@@ -197,9 +199,25 @@ export function HousekeepingDashboard({
   });
   // The filter stays on when its person leaves the team list, so it must still be named or the queue would read as clear.
   const filteredToUnlisted = selectedStaff !== 'all' && !staff.some((member) => member.id === selectedStaff);
-  const selectedStaffName = filteredToUnlisted
-    ? tasks.find((task) => task.assignedTo?.id === selectedStaff)?.assignedTo?.name || 'someone not on the team list'
-    : staff.find((member) => member.id === selectedStaff)?.name;
+  // The staff and task lists are bounded independently. Include unlisted assignees
+  // when identifying people who share a display name.
+  const people = new Map(staff.map(member => [member.id, member.name]));
+  for (const { assignedTo } of tasks) {
+    if (assignedTo && !people.has(assignedTo.id)) people.set(assignedTo.id, assignedTo.name);
+  }
+  const names = new Set<string>();
+  const shared = new Set<string>();
+  for (const name of people.values()) {
+    if (names.has(name)) shared.add(name);
+    names.add(name);
+  }
+  const limitedTasks = tasks.length >= 250;
+  const limitedTeam = staff.length >= 500;
+  const staffLabel = (id: string) => {
+    const name = people.get(id);
+    return name && (shared.has(name) || limitedTeam) ? `${name} · ${id}` : name;
+  };
+  const selectedStaffName = selectedStaff === 'all' ? undefined : staffLabel(selectedStaff) || 'someone not on the team list';
 
   const readyPercent = metrics.totalRooms > 0 ? Math.round((metrics.cleanRooms / metrics.totalRooms) * 100) : 0;
   const statusCount = (status: string) => floorRooms.filter((room) => room.status === status).length;
@@ -291,13 +309,13 @@ export function HousekeepingDashboard({
                               <StatusPill kind="room" value={room.status} />
                               {task ? <StatusPill kind="task" value={task.status} label={`${taskTypeLabel(task.taskType)} · ${statusMeta('task', task.status).label}`} /> : null}
                             </div>
-                            {task?.assignedTo ? <p className="px-2 pb-2 text-xs text-muted-foreground">Assigned to {task.assignedTo.name}</p> : null}
+                            {task?.assignedTo ? <p className="px-2 pb-2 text-xs text-muted-foreground">Assigned to {staffLabel(task.assignedTo.id)}</p> : null}
                             {otherTasks.length ? (
                               <ul aria-label="Other open tasks" className="space-y-2 px-2 pb-2">
                                 {otherTasks.map((other) => (
                                   <li key={other.id}>
                                     <StatusPill kind="task" value={other.status} label={`${taskTypeLabel(other.taskType)} · ${statusMeta('task', other.status).label}`} />
-                                    <p className="text-xs text-muted-foreground">{other.assignedTo ? `Assigned to ${other.assignedTo.name}` : 'Unassigned'}</p>
+                                    <p className="text-xs text-muted-foreground">{other.assignedTo ? `Assigned to ${staffLabel(other.assignedTo.id)}` : 'Unassigned'}</p>
                                   </li>
                                 ))}
                               </ul>
@@ -327,6 +345,10 @@ export function HousekeepingDashboard({
             description={selectedStaffName ? `Task queue filtered to ${selectedStaffName}.` : 'Select a person to filter the task queue.'}
             actions={selectedStaff !== 'all' ? <Button size="sm" variant="ghost" onClick={() => onStaffChange?.('all')}>Show all</Button> : null}
           />
+          {workloadReadFailed ? <p role="status" className="px-4 py-2 text-sm">Team workload could not be refreshed. Showing the last loaded data.</p> : null}
+          {limitedTasks || limitedTeam ? (
+            <p role="status" className="px-4 py-2 text-sm">The team or task list reached its display limit. Workloads reflect loaded tasks only.</p>
+          ) : null}
           {staff.length ? (
             <ul className="divide-y">
               {staff.map((member) => {
@@ -341,16 +363,18 @@ export function HousekeepingDashboard({
                     >
                       <InitialsAvatar name={member.name} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{member.name}</span>
+                        <span className="block break-all text-sm font-medium">{staffLabel(member.id)}</span>
                         <span className="block text-xs text-muted-foreground tabular-nums">{member.assignedRooms} active · {member.completedToday} done</span>
                       </span>
-                      <StatusPill tone={member.status === 'busy' ? 'progress' : member.status === 'available' ? 'success' : 'neutral'} label={humanize(member.status)} />
+                      {!workloadReadFailed && !(limitedTasks && member.status === 'available') ? (
+                        <StatusPill tone={member.status === 'busy' ? 'progress' : member.status === 'available' ? 'success' : 'neutral'} label={humanize(member.status)} />
+                      ) : null}
                     </button>
                   </li>
                 );
               })}
             </ul>
-          ) : loading ? (
+          ) : workloadReadFailed ? null : loading ? (
             <WorkspaceEmpty compact icon={UserRound} title="Refreshing housekeeping staff…" description="Checking the team roster." />
           ) : (
             <WorkspaceEmpty compact icon={UserRound} title="No housekeeping staff" description="People with housekeeping roles appear here." />
@@ -372,8 +396,12 @@ export function HousekeepingDashboard({
             tabs={TASK_VIEWS.map((view) => ({ value: view.value, label: view.label, count: tasksByView(view.value).length }))}
           />
         </div>
-        {loading && !tasks.length ? (
+        {workloadReadFailed && !visibleTasks.length ? (
+          <WorkspaceEmpty compact title="Task queue could not be refreshed" description="Retry housekeeping above to check this view." />
+        ) : loading && !tasks.length ? (
           <WorkspaceEmpty compact icon={Sparkles} title="Refreshing tasks…" description="Checking the latest task queue." />
+        ) : limitedTasks && !visibleTasks.length ? (
+          <WorkspaceEmpty compact title="No matching tasks in the loaded list" description="The task limit was reached. Other tasks may not be shown." />
         ) : visibleTasks.length === 0 ? (
           <WorkspaceEmpty compact icon={Sparkles} title={`No ${TASK_VIEWS.find((view) => view.value === taskView)?.label.toLowerCase()} tasks`} description={selectedStaffName ? `Nothing in this state for ${selectedStaffName}.` : 'The queue is clear for this state.'} onClear={filteredToUnlisted ? () => onStaffChange?.('all') : undefined} />
         ) : (
@@ -382,6 +410,7 @@ export function HousekeepingDashboard({
               <TaskRow
                 key={task.id}
                 task={task}
+                assigneeLabel={task.assignedTo ? staffLabel(task.assignedTo.id) : undefined}
                 onFocus={() => { focusedRow.current = { id: task.id, index }; }}
                 onBlur={() => { focusedRow.current = null; }}
                 onStart={['pending', 'inspection_needed', 'on_hold'].includes(task.status) ? () => onUpdateTaskStatus?.(task.id, 'in_progress') : undefined}
@@ -396,7 +425,7 @@ export function HousekeepingDashboard({
   );
 }
 
-function TaskRow({ task, onFocus, onBlur, onStart, onComplete, onPause }: { task: HousekeepingTask; onFocus: () => void; onBlur: () => void; onStart?: () => void; onComplete?: (notes?: string) => void; onPause?: () => void }) {
+function TaskRow({ task, assigneeLabel, onFocus, onBlur, onStart, onComplete, onPause }: { task: HousekeepingTask; assigneeLabel?: string; onFocus: () => void; onBlur: () => void; onStart?: () => void; onComplete?: (notes?: string) => void; onPause?: () => void }) {
   const [checklistOpen, setChecklistOpen] = React.useState(false);
   const [checked, setChecked] = React.useState(false);
   const completeButton = React.useRef<HTMLButtonElement>(null);
@@ -423,7 +452,7 @@ function TaskRow({ task, onFocus, onBlur, onStart, onComplete, onPause }: { task
             {priority ? <StatusPill kind="priority" value={priority} /> : null}
           </div>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1"><UserRound className="size-3" aria-hidden="true" />{task.assignedTo?.name || 'Unassigned'}</span>
+            <span className="inline-flex items-center gap-1"><UserRound className="size-3" aria-hidden="true" />{assigneeLabel || 'Unassigned'}</span>
             {duration !== null ? <span className="inline-flex items-center gap-1 tabular-nums"><Clock3 className="size-3" aria-hidden="true" />{duration} min</span> : null}
             {task.status === 'completed' && task.completedAt ? <span>Completed {formatTime(task.completedAt)}</span> : null}
             {task.notes ? <span className="max-w-md truncate" title={task.notes}><Flag className="mr-1 inline size-3" aria-hidden="true" />{task.notes}</span> : null}

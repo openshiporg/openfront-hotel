@@ -191,6 +191,7 @@ export function HousekeepingPage() {
           onScheduleTask={handleScheduleTask}
           onRefresh={fetchData}
           loading={loading}
+          workloadReadFailed={Boolean(error)}
           selectedFloor={selectedFloor}
           onFloorChange={(floor) => updateSearchParam('floor', floor)}
           selectedStatus={selectedStatus}

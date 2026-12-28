@@ -1,10 +1,11 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Save } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { operationAttempt } from '@/lib/operationAttempt';
 import { ActionMessage, CheckboxField, Field, FieldInput, FormNote, NativeSelect, type Feedback } from '@/features/platform/components/Form';
+import { WorkspaceEmpty, WorkspaceError } from '@/features/platform/components/WorkspaceControls';
 import { Callout } from '@/features/platform/components/Surface';
 import { humanize } from '@/features/platform/lib/format';
 import { getHousekeepingStaffCapabilities, updateHousekeepingStaffCapability } from '../actions';
@@ -23,11 +24,23 @@ export default function StaffCapabilityEditor() {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [busy, setBusy] = useState(false);
 
+  const [readError, setReadError] = useState('');
+  const latestRead = useRef(0);
   async function refresh() {
-    try { setWorkspace(await getHousekeepingStaffCapabilities()); }
-    catch (error) { setFeedback({ tone: 'error', text: error instanceof Error ? error.message : 'Unable to load staff capabilities.' }); }
+    const read = ++latestRead.current;
+    setReadError('');
+    try {
+      const result = await getHousekeepingStaffCapabilities();
+      if (read === latestRead.current) setWorkspace(result);
+    } catch (error) {
+      if (read !== latestRead.current) return;
+      setReadError(error instanceof Error && error.message.trim() ? error.message : 'Unable to load staff capabilities.');
+    }
   }
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    return () => { latestRead.current++; };
+  }, []);
 
   function select(id: string) {
     setStaffId(id);
@@ -54,22 +67,33 @@ export default function StaffCapabilityEditor() {
     } finally { setBusy(false); }
   }
 
-  if (!workspace) return feedback ? <ActionMessage feedback={feedback} /> : <div className="h-28 animate-pulse rounded-lg bg-muted/60" role="status" aria-label="Loading staff capabilities" />;
+  if (!workspace && readError) return <WorkspaceError title="Staff skills unavailable" message={readError} onRetry={refresh} />;
+  if (!workspace) return <div className="h-28 animate-pulse rounded-lg bg-muted/60" role="status" aria-label="Loading staff capabilities" />;
   if (!workspace.canConfigure) {
     return <Callout tone="neutral" title="View only">Staff skill and section changes require people or role management permission. Dispatch rechecks these restrictions when commands sync.</Callout>;
   }
 
+  if (!workspace.staff.length && !staffId) return <WorkspaceEmpty compact title="No staff profiles" description="No staff were returned for this skills list." />;
+
+  const staff = workspace.staff as Array<{ id: string; name: string }>;
+  const selected = staff.find(person => person.id === staffId);
   return (
     <div className="space-y-5">
+      {readError ? <WorkspaceError title="Staff skills could not be refreshed" message={readError} /> : null}
+      {staff.length >= 500 || workspace.rooms.length >= 1000 ? (
+        <FormNote>The staff or room list reached its display limit. Some entries may be missing.</FormNote>
+      ) : null}
       <FormNote>Without custom rules, the active housekeeping or maintenance role determines eligibility. Floor and room-section restrictions both apply.</FormNote>
       <Field label="Staff member" htmlFor="capability-staff" className="max-w-sm">
         <NativeSelect id="capability-staff" aria-label="Staff capability profile" value={staffId} onChange={event => select(event.target.value)}>
           <option value="">Select staff member</option>
-          {workspace.staff.map((person: any) => <option key={person.id} value={person.id}>{person.name}</option>)}
+          {staffId && !selected ? <option value={staffId} disabled>Profile not listed · {staffId}</option> : null}
+          {staff.map(person => <option key={person.id} value={person.id}>{person.name} · {person.id}</option>)}
         </NativeSelect>
       </Field>
       {staffId ? (
         <div className="space-y-5 rounded-lg border p-4">
+          <p role="status" className="break-all text-sm font-medium">{selected?.name || 'Profile not listed'} · {staffId}</p>
           <CheckboxField checked={configured} onChange={setConfigured} label="Apply custom dispatch restrictions" description="Turn off to fall back to role-based eligibility." />
           <Field label="Allowed floors" htmlFor="capability-floors" hint="* means every floor; a comma list such as 1,2,3 limits floors; empty permits none." className="max-w-sm">
             <FieldInput id="capability-floors" aria-label="Allowed floors" value={floors} onChange={event => setFloors(event.target.value)} />
