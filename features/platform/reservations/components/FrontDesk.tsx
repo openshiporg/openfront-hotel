@@ -536,10 +536,10 @@ function QueueRow({
             </Button>
           ) : <>
           {primary}
-          <Button size="sm" variant="ghost" onClick={onOpenWorkspace}><PanelRightOpen aria-hidden="true" />Manage</Button>
+          <Button size="sm" variant="ghost" aria-label={`Manage stay for ${reservation.guestName}, confirmation ${reservation.confirmationNumber}`} onClick={onOpenWorkspace}><PanelRightOpen aria-hidden="true" />Manage</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="icon" variant="ghost" className="size-8" aria-label={`More actions for ${reservation.guestName}`}><MoreHorizontal aria-hidden="true" /></Button>
+              <Button size="icon" variant="ghost" className="size-8" aria-label={`More actions for ${reservation.guestName}, confirmation ${reservation.confirmationNumber}`}><MoreHorizontal aria-hidden="true" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 [&_svg]:size-4">
               <DropdownMenuLabel className="font-mono text-xs font-normal text-muted-foreground">{reservation.confirmationNumber}</DropdownMenuLabel>
@@ -586,7 +586,7 @@ function ChangeRequestRow({
     <li className="space-y-4 px-4 py-4 sm:px-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <GuestIdentity reservation={reservation} />
-        <Button size="sm" variant="ghost" className="self-start" onClick={onOpen}><PanelRightOpen aria-hidden="true" />Manage</Button>
+        <Button size="sm" variant="ghost" className="self-start" aria-label={`Manage stay for ${reservation.guestName}, confirmation ${reservation.confirmationNumber}`} onClick={onOpen}><PanelRightOpen aria-hidden="true" />Manage</Button>
       </div>
       <div className="grid gap-4 rounded-lg border border-teal-500/20 bg-teal-500/[0.03] p-4 lg:grid-cols-2">
         <div className="min-w-0 space-y-3">

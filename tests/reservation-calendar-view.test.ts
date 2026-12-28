@@ -150,6 +150,30 @@ const twins = ['BK-AABBCCDDEEFF', 'BK-AABBCCDDEEFA'].map((confirmationNumber, i)
   roomId: 'r' + i, roomNumber: String(101 + i),
 }))
 const twinRooms = twins.map(s => ({ id: s.roomId, roomNumber: s.roomNumber }))
+for (const view of ['arrivals', 'requests']) {
+  test('front desk ' + view + ': same-name Manage controls identify the record that opens', () => {
+    const reservations = twins.map(stay => ({ ...stay, hasPendingModificationRequest: true, pendingModificationRequest: { guestMessage: 'Dates' } }))
+    const desk = mount('reservations/components/FrontDesk.tsx', 'FrontDesk', { reservations, businessDate: start })
+    desk.part('FilterTabs').onChange(view)
+    const manage = () => desk.view().filter(n => n.type === 'Button' && words(n) === 'Manage')
+    const records = () => desk.view().filter(n => n.props.href?.startsWith('/dashboard/bookings/')).map(n => n.props.href)
+    assert.equal(manage().length, 2)
+    for (const i of [1, 0, 1]) {
+      const stay = reservations[i]
+      const identity = 'Sam Lee, confirmation ' + stay.confirmationNumber
+      assert.equal(manage()[i].props['aria-label'], 'Manage stay for ' + identity)
+      if (view === 'arrivals') {
+        const menus = desk.view().filter(n => n.props['aria-label']?.startsWith('More actions for'))
+        assert.equal(menus[i]?.props['aria-label'], 'More actions for ' + identity)
+      }
+      manage()[i].props.onClick()
+      assert.deepEqual(records(), ['/dashboard/bookings/' + stay.id])
+      desk.part('Sheet').onOpenChange(false)
+      assert.deepEqual(records(), [])
+    }
+  })
+}
+
 function missedLinks() {
   const desk = mount('reservations/components/FrontDesk.tsx', 'FrontDesk', { reservations: twins, businessDate: '2026-12-28' })
   desk.part('FilterTabs').onChange('not_arrived')
