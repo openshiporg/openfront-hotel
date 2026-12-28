@@ -53,8 +53,9 @@ export default function GroupsPage() {
   }, []);
   React.useEffect(() => { refresh(); }, [refresh, cursor]);
   const loaded = readPage !== null;
-  // A failed read of a page that is not the one on hand: there is nothing to show for it.
-  const unread = Boolean(loadError) && (!readPage || readPage.cursor !== cursor);
+  // Do not show the previous page’s cards or counts under a different cursor.
+  const changingPage = readPage !== null && readPage.cursor !== cursor;
+  const unread = changingPage || (!readPage && Boolean(loadError));
   const groups = unread ? [] : workspace.groups;
   const updateDraft = (groupId: string, change: Partial<RoomingDraft>) => setDrafts(current => ({ ...current, [groupId]: { ...(current[groupId] || { csv: '' }), ...change } }));
 
@@ -109,7 +110,7 @@ export default function GroupsPage() {
       ) : null}
 
       <StatStrip
-        loading={!loaded && !loadError}
+        loading={(!loaded || changingPage) && !loadError}
         items={[
           { label: 'Blocks', value: stat(groups.length), hint: unread ? 'Not loaded' : workspace.hasMore ? 'More on older pages' : 'On this page' },
           { label: 'Tentative', value: stat(groups.filter(group => group.status === 'tentative').length), tone: 'warning', hint: 'Awaiting contract' },
@@ -164,7 +165,7 @@ export default function GroupsPage() {
         </div>
       </Disclosure>
 
-      {unread ? null : !loaded ? <WorkspaceLoading label="Loading group blocks" rows={3} /> : groups.length === 0 ? (
+      {unread && loadError ? null : !loaded || changingPage ? <WorkspaceLoading label="Loading group blocks" rows={3} /> : groups.length === 0 ? (
         <Panel><WorkspaceEmpty icon={Blocks} title="No group blocks" description={workspace.groupsEnabled ? 'Create a negotiated block above to hold room nights for a group.' : 'Enable group operations in property settings to create blocks.'} /></Panel>
       ) : (
         <div className="space-y-4">
@@ -187,7 +188,7 @@ export default function GroupsPage() {
                 <div className="flex flex-col gap-3 border-b px-4 py-4 sm:px-5 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-semibold">{group.name}</h2>
+                      <h2 className="font-semibold" aria-label={`${group.name} · ${group.blockCode}`}>{group.name}</h2>
                       <span className="font-mono text-xs text-muted-foreground">{group.blockCode}</span>
                       <StatusPill kind="group" value={group.status} />
                     </div>
@@ -201,7 +202,12 @@ export default function GroupsPage() {
                     {group.status === 'tentative' ? <Button size="sm" disabled={busy || !workspace.groupsEnabled} onClick={() => perform(group.name, `definite:${group.id}`, key => updateGroupStatus(group.id, 'definite', key))}><CheckCircle2 aria-hidden="true" />Confirm block</Button> : null}
                     {editable ? (
                       <>
-                        <Button size="sm" variant="outline" onClick={() => setSelectedGroup(selectedGroup === group.id ? '' : group.id)}><FileUp aria-hidden="true" />{selectedGroup === group.id ? 'Hide rooming list' : 'Import rooming list'}</Button>
+                        <Button
+                          size="sm" variant="outline"
+                          aria-expanded={selectedGroup === group.id}
+                          aria-label={`${selectedGroup === group.id ? 'Hide' : 'Import'} rooming list for ${group.name} · ${group.blockCode}`}
+                          onClick={() => setSelectedGroup(selectedGroup === group.id ? '' : group.id)}
+                        ><FileUp aria-hidden="true" />{selectedGroup === group.id ? 'Hide rooming list' : 'Import rooming list'}</Button>
                         <Button size="sm" variant="ghost" disabled={busy} onClick={() => confirmThen(`Release unused rooms held for ${group.name} back to general inventory?`, () => perform(group.name, `release:${group.id}`, key => updateGroupStatus(group.id, 'released', key)))}><PackageOpen aria-hidden="true" />Release unused</Button>
                         <Button size="sm" variant="ghost" className="text-rose-700 dark:text-rose-400" disabled={busy} onClick={() => confirmThen(`Cancel the ${group.name} block? Only blocks with no picked-up reservations can be cancelled.`, () => perform(group.name, `cancel:${group.id}`, key => updateGroupStatus(group.id, 'cancelled', key)))}><XCircle aria-hidden="true" />Cancel empty block</Button>
                       </>
@@ -268,8 +274,8 @@ export default function GroupsPage() {
 
       {cursor || workspace.hasMore ? (
         <div className="flex items-center justify-between gap-2">
-          <Button variant="ghost" size="sm" disabled={!cursor} onClick={() => setCursor(undefined)}><ChevronLeft aria-hidden="true" />Newest groups</Button>
-          <Button variant="ghost" size="sm" disabled={unread || !workspace.hasMore} onClick={() => setCursor(workspace.nextCursor)}>Older groups<ChevronRight aria-hidden="true" /></Button>
+          <Button variant="ghost" size="sm" disabled={!cursor} onClick={() => { setLoadError(null); setCursor(undefined); }}><ChevronLeft aria-hidden="true" />Newest groups</Button>
+          <Button variant="ghost" size="sm" disabled={unread || !workspace.hasMore} onClick={() => { setLoadError(null); setCursor(workspace.nextCursor); }}>Older groups<ChevronRight aria-hidden="true" /></Button>
         </div>
       ) : null}
     </PlatformPage>
