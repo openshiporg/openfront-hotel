@@ -42,7 +42,7 @@ function mount(file: string, name: string, props: any, actions: object = {}, add
     Function('exports', 'require', 'window', outputText)(exports, (id: string) => id === 'react/jsx-runtime' ? nodeRequire(id) : ports[id] ?? kit(id), window)
     return exports
   }
-  const navigation = { replace: (url: string) => { router.asked = url.split('?')[1] || '' }, refresh: () => { router.refreshed++ }, push() {} }
+  const navigation = { replace: (url: string) => { router.asked = url.split('?')[1] || '' }, refresh: () => { router.refreshed++ }, push(url: string) { router.asked = url } }
   const ports: Record<string, any> = {
     react: React, '../actions': actions, sonner: { toast: { success: toast('success'), error: toast('error') } }, '@/features/platform/lib/format': new Proxy({}, { get: () => String }),
     'next/navigation': { useRouter: () => navigation, usePathname: () => '/guests', useSearchParams: () => new URLSearchParams(router.query), useParams: () => ({ id: 'a' }) },
@@ -116,6 +116,51 @@ test('list: no match, no guests and a page past the end are told apart', () => {
 test('list: the actions of two guests with one name are labelled apart', () => {
   const labels = list(found(ana, other, { ...ana, id: 'c', email: '' })).view().map(node => node.props['aria-label']).filter(label => /^Actions/.test(label))
   assert.deepEqual(labels, ['Actions for Ana Diaz, ana.one@guest.com', 'Actions for Ana Diaz, ana.two@guest.com', 'Actions for Ana Diaz'])
+})
+
+const directory = '/dashboard/platform/guests'
+const profileLinks = (address: string, pageSize = 50) => {
+  const props = found(ana, other)
+  props.data.pageSize = pageSize
+  return list(props, address).view().map(n => n.props.href).filter(href => href?.startsWith(directory + '/'))
+}
+const openProfile = (address: string, read: () => Promise<unknown>) =>
+  mount('guests/screens/GuestProfilePage.tsx', 'default', {}, { getGuestProfile: read }, address)
+
+for (const query of ['', 'segment=vip&sort=name&page=3&pageSize=30', 'segment=standard&page=2', 'segment=restricted&sort=reservations&page=9&pageSize=100']) {
+  test('directory: name and menu links restore the settled view via the profile breadcrumb: ' + (query || 'default'), async () => {
+    const suffix = query ? '?' + query : ''
+    const links = profileLinks(query, Number(new URLSearchParams(query).get('pageSize')) || 50)
+    assert.deepEqual(links, ['a', 'a', 'b', 'b'].map(id => directory + '/' + id + suffix))
+    const page = openProfile(links[0].split('?')[1] || '', async () => ana)
+    const crumb = () => page.part('PlatformPage').crumbs[0]
+    assert.equal(crumb().href, directory + suffix)
+    await page.settle()
+    assert.equal(page.part('GuestProfile').guest.id, 'a')
+    assert.deepEqual(crumb(), { label: 'Guests', href: directory + suffix })
+  })
+}
+
+test('directory: do not forward searches, their page, edit focus or arbitrary destinations', async () => {
+  const extra = 'search=example%40invalid.test&focus=specialNotes&returnTo=https%3A%2F%2Finvalid.test'
+  assert.deepEqual(profileLinks(extra + '&segment=vip&page=6&sort=name', 25),
+    ['a', 'a', 'b', 'b'].map(id => directory + '/' + id + '?segment=vip&sort=name&pageSize=25'))
+  const invalid = 'segment=private&sort=wrong&page=-1&pageSize=999&returnTo=elsewhere'
+  assert.equal(profileLinks(invalid)[0], directory + '/a')
+  const page = openProfile(invalid, async () => ana); await page.settle()
+  assert.equal(page.part('PlatformPage').crumbs[0].href, directory)
+})
+
+test('directory: failed or missing client profile keeps the same way back', async () => {
+  const query = 'segment=standard&sort=name&page=4'
+  const expected = directory + '?' + query
+  const page = openProfile(query, offline)
+  const back = () => page.find(n => words(n) === 'Back to guests' && n.props.href)?.href
+  assert.equal(back(), expected); await page.settle()
+  assert.equal(back(), expected); assert.equal(page.part('PlatformPage').crumbs[0].href, expected)
+  const missing = openProfile(query, async () => null); await missing.settle()
+  assert.equal(missing.part('PlatformPage').crumbs[0].href, expected)
+  missing.part('WorkspaceEmpty').action.props.onClick(); assert.equal(missing.router.asked, expected)
 })
 
 function dialog(answer: () => Promise<any>, guest: any = ana) {

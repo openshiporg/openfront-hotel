@@ -13,7 +13,19 @@ import { WorkspaceEmpty, WorkspaceError, WorkspaceLoading } from '@/features/pla
 import { getGuestProfile } from '../actions';
 import { GuestRecordDialog, guestLabel, type GuestRecordChange } from '../components/GuestRecordDialog';
 
-const GUESTS_CRUMB = [{ label: 'Guests', href: '/dashboard/platform/guests' }];
+// Rebuild a local directory destination; never accept an arbitrary return URL.
+function directoryHref(params: Pick<URLSearchParams, 'get'> | null) {
+  const view = new URLSearchParams();
+  const segment = params?.get('segment') || '';
+  const sort = params?.get('sort') || '';
+  const page = Number(params?.get('page'));
+  const size = Number(params?.get('pageSize'));
+  if (['vip', 'standard', 'restricted'].includes(segment)) view.set('segment', segment);
+  if (['name', 'reservations'].includes(sort)) view.set('sort', sort);
+  if (Number.isInteger(page) && page > 1 && page <= 100001) view.set('page', String(page));
+  if (Number.isInteger(size) && size >= 1 && size <= 100 && size !== 50) view.set('pageSize', String(size));
+  return view.size ? `/dashboard/platform/guests?${view}` : '/dashboard/platform/guests';
+}
 
 export default function GuestProfilePage() {
   const router = useRouter();
@@ -23,6 +35,8 @@ export default function GuestProfilePage() {
   const [error, setError] = React.useState<string | null>(null);
   const [guest, setGuest] = React.useState<Guest | null>(null);
   const search = useSearchParams();
+  const directory = directoryHref(search);
+  const crumbs = [{ label: 'Guests', href: directory }];
   const [editing, setEditing] = React.useState<'record' | 'notes' | null>(search?.get('focus') === 'specialNotes' ? 'notes' : null);
 
   // Each read is numbered; an older one must not put back what was just saved. None counts once this page has been left.
@@ -49,23 +63,23 @@ export default function GuestProfilePage() {
   }, [guestId]);
   React.useEffect(() => { void load(); }, [load]);
 
-  const backButton = <Button variant="ghost" size="sm" asChild><Link href="/dashboard/platform/guests"><ArrowLeft aria-hidden="true" />All guests</Link></Button>;
+  const backButton = <Button variant="ghost" size="sm" asChild><Link href={directory}><ArrowLeft aria-hidden="true" />Back to guests</Link></Button>;
 
   if (loading && !guest) {
-    return <PlatformPage title="Guest Profile" crumbs={GUESTS_CRUMB} actions={backButton}><WorkspaceLoading label="Loading guest profile" rows={4} /></PlatformPage>;
+    return <PlatformPage title="Guest Profile" crumbs={crumbs} actions={backButton}><WorkspaceLoading label="Loading guest profile" rows={4} /></PlatformPage>;
   }
   if (error && !guest) {
-    return <PlatformPage title="Guest Profile" crumbs={GUESTS_CRUMB} actions={backButton}><WorkspaceError message={error} onRetry={() => void load()} title="Guest Profile Unavailable" /></PlatformPage>;
+    return <PlatformPage title="Guest Profile" crumbs={crumbs} actions={backButton}><WorkspaceError message={error} onRetry={() => void load()} title="Guest Profile Unavailable" /></PlatformPage>;
   }
   if (!guest) {
     return (
-      <PlatformPage title="Guest not found" crumbs={GUESTS_CRUMB}>
+      <PlatformPage title="Guest not found" crumbs={crumbs}>
         <div className="rounded-lg border bg-card">
           <WorkspaceEmpty
             icon={UserRoundX}
             title="This guest profile isn't available"
             description="It may be outside your authority, merged into another profile or no longer retained."
-            action={<Button size="sm" variant="outline" onClick={() => router.push('/dashboard/platform/guests')}><ArrowLeft aria-hidden="true" />Back to guests</Button>}
+            action={<Button size="sm" variant="outline" onClick={() => router.push(directory)}><ArrowLeft aria-hidden="true" />Back to guests</Button>}
           />
         </div>
       </PlatformPage>
@@ -85,7 +99,7 @@ export default function GuestProfilePage() {
   return (
     <PlatformPage
       title={name}
-      crumbs={GUESTS_CRUMB}
+      crumbs={crumbs}
       description="Profile, stay history and service context."
       actions={(
         <>

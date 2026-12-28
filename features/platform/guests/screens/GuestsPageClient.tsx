@@ -39,6 +39,17 @@ export function GuestsPageClient({ data, error }: { data: GuestListPage | null; 
   const total = data?.total || 0;
   const currentPage = Math.max(1, Number(values.page) || 1);
 
+  // Carry only settled directory controls, never names, email or phone searches.
+  // Without the search, its page number would point at a different result set.
+  const directory = new URLSearchParams();
+  if (['vip', 'standard', 'restricted'].includes(values.segment)) directory.set('segment', values.segment);
+  if (['name', 'reservations'].includes(values.sort)) directory.set('sort', values.sort);
+  if (!values.search.trim() && Number.isInteger(currentPage) && currentPage > 1 && currentPage <= 100001) {
+    directory.set('page', String(currentPage));
+  }
+  if (data && data.pageSize !== 50) directory.set('pageSize', String(data.pageSize));
+  const suffix = directory.size ? `?${directory}` : '';
+
   return (
     <PlatformPage
       title="Guests"
@@ -97,13 +108,14 @@ export function GuestsPageClient({ data, error }: { data: GuestListPage | null; 
                 {guests.map((guest) => {
                   const name = `${guest.firstName || ''} ${guest.lastName || ''}`.trim() || 'Unnamed guest';
                   const seg = segmentOf(guest);
+                  const profileHref = `/dashboard/platform/guests/${guest.id}${suffix}`;
                   return (
                     <Tr key={guest.id}>
                       <Td className="w-full max-w-0 sm:w-auto sm:max-w-none">
                         <div className="flex min-w-0 items-center gap-3">
                           <InitialsAvatar name={name} tone={seg === 'vip' ? 'vip' : seg === 'restricted' ? 'restricted' : 'neutral'} />
                           <div className="min-w-0">
-                            <Link href={`/dashboard/platform/guests/${guest.id}`} className="block truncate font-medium underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none">{name}</Link>
+                            <Link href={profileHref} className="block truncate font-medium underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none">{name}</Link>
                             <p className="truncate text-xs text-muted-foreground">{guest.email || 'No email on file'}</p>
                           </div>
                         </div>
@@ -126,7 +138,7 @@ export function GuestsPageClient({ data, error }: { data: GuestListPage | null; 
                             <Button size="icon" variant="ghost" className="size-11 sm:size-8" aria-label={`Actions for ${name}${guest.email ? `, ${guest.email}` : ''}`}><MoreHorizontal aria-hidden="true" /></Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-52 [&_svg]:size-4">
-                            <DropdownMenuItem asChild><Link href={`/dashboard/platform/guests/${guest.id}`}><UserRound aria-hidden="true" />Open profile</Link></DropdownMenuItem>
+                            <DropdownMenuItem asChild><Link href={profileHref}><UserRound aria-hidden="true" />Open profile</Link></DropdownMenuItem>
                             <DropdownMenuItem asChild><Link href={`/dashboard/platform/reservations?guestId=${guest.id}&new=1`}><CalendarPlus aria-hidden="true" />New reservation</Link></DropdownMenuItem>
                             <DropdownMenuItem asChild><Link href={`/dashboard/platform/reservations?search=${encodeURIComponent(name)}`}><Search aria-hidden="true" />Find reservations</Link></DropdownMenuItem>
                           </DropdownMenuContent>
