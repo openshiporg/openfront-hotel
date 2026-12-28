@@ -97,7 +97,10 @@ export function RatePlansPage() {
   const [sort, setSort] = React.useState('priority');
   const [approvalId, setApprovalId] = React.useState('');
 
+  // Only the latest workspace read can replace the week or end its loading state.
+  const latestRead = React.useRef(0);
   const fetchRatePlans = React.useCallback(async () => {
+    const read = ++latestRead.current;
     setLoading(true);
     setError(null);
     try {
@@ -110,23 +113,26 @@ export function RatePlansPage() {
         roomTypes: RoomTypeInventoryItem[];
         availability: AvailabilityDay[];
       };
+      if (read !== latestRead.current) return;
       setRatePlans(data.ratePlans || []);
       setRatePlanTotal(Number(data.ratePlanTotal) || 0);
       setBoardStart(data.start ? String(data.start) : null);
       setRoomTypes(data.roomTypes || []);
       setAvailability(data.availability || []);
     } catch (error) {
+      if (read !== latestRead.current) return;
       console.error('Failed to load rate plans:', error);
       const message = error instanceof Error ? error.message : 'Unable to load rate plan dashboard.';
       setError(message);
       toast.error('Rates workspace unavailable', { description: message });
     } finally {
-      setLoading(false);
+      if (read === latestRead.current) setLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
     fetchRatePlans();
+    return () => { latestRead.current++; };
   }, [fetchRatePlans]);
 
   const updateInventory = async (roomTypeId: string, date: string, blockedRoomsDelta: 1 | -1, successMessage: string) => {
@@ -230,7 +236,7 @@ export function RatePlansPage() {
         </>
       )}
     >
-      <StatStrip
+      {boardStart && <StatStrip
         loading={loading && !ratePlans.length}
         items={[
           { label: 'Active plans', value: activePlans.length, tone: 'success', hint: `${ratePlanTotal} total`, onSelect: () => setStatusFilter(statusFilter === 'active' ? 'all' : 'active'), active: statusFilter === 'active' },
@@ -238,13 +244,18 @@ export function RatePlansPage() {
           { label: 'Promotions', value: promotionalPlans.length, tone: 'accent', hint: 'Promo-code rates' },
           { label: 'Average public rate', value: formatCurrency(averagePublicRate), hint: 'Across bookable plans' },
         ]}
-      />
+      />}
 
       {error ? <WorkspaceError message={error} onRetry={fetchRatePlans} title="Rates workspace unavailable" /> : null}
-      {loading && ratePlans.length === 0 && roomTypes.length === 0 ? <WorkspaceLoading label="Loading rates and inventory" /> : (
+      {loading && !boardStart ? <WorkspaceLoading label="Loading rates and inventory" /> : null}
+      {boardStart ? (
         <>
           <Panel>
             <PanelHeader title="7-day inventory controls" description="Rooms left to sell for the week starting on the business date, after bookings, group holds, blocks and outages. Physical room records are not changed." />
+            <p role="status" className="px-4 py-2 text-sm sm:px-5">
+              {loading ? 'Refreshing availability. Last loaded: ' : stale ? 'Availability may be out of date. Last loaded: ' : 'Availability: '}
+              {utcDateLabel(inventoryDays[0], { month: 'short', day: 'numeric', year: 'numeric' })} – {utcDateLabel(inventoryDays[6], { month: 'short', day: 'numeric', year: 'numeric' })}
+            </p>
             {roomTypes.length === 0 ? (
               <WorkspaceEmpty compact title="No room types" description="Create room types and rooms before managing inventory controls." />
             ) : (
@@ -281,8 +292,8 @@ export function RatePlansPage() {
                               <p className={cn('text-lg font-semibold leading-6 tabular-nums', counts.available === 0 && 'text-rose-700 dark:text-rose-400')}>{counts.available}</p>
                               <p className="text-xs leading-4 text-muted-foreground tabular-nums" title={`${counts.booked} booked, ${counts.held} held for groups, ${counts.blocked} blocked`}>{counts.booked} bkd · {counts.held} held · {counts.blocked} blk</p>
                               <div className="mt-0.5 flex items-center gap-1 opacity-70 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                                <Button size="icon" variant="ghost" className="size-6" disabled={stale || busy || counts.blocked <= 0} aria-label={`Release one ${roomType.name} room on ${dayLabel}`} title="Release one room" onClick={() => updateInventory(roomType.id, date, -1, `${roomType.name} blocked inventory reduced for ${dayLabel}.`)}><Minus className="size-3" aria-hidden="true" /></Button>
-                                <Button size="icon" variant="ghost" className="size-6" disabled={stale || busy || counts.available <= 0} aria-label={`Block one ${roomType.name} room on ${dayLabel}`} title="Block one room" onClick={() => updateInventory(roomType.id, date, 1, `${roomType.name} blocked inventory increased for ${dayLabel}.`)}><Plus className="size-3" aria-hidden="true" /></Button>
+                                <Button size="icon" variant="ghost" className="size-6" disabled={loading || stale || busy || counts.blocked <= 0} aria-label={`Release one ${roomType.name} room on ${dayLabel}`} title="Release one room" onClick={() => updateInventory(roomType.id, date, -1, `${roomType.name} blocked inventory reduced for ${dayLabel}.`)}><Minus className="size-3" aria-hidden="true" /></Button>
+                                <Button size="icon" variant="ghost" className="size-6" disabled={loading || stale || busy || counts.available <= 0} aria-label={`Block one ${roomType.name} room on ${dayLabel}`} title="Block one room" onClick={() => updateInventory(roomType.id, date, 1, `${roomType.name} blocked inventory increased for ${dayLabel}.`)}><Plus className="size-3" aria-hidden="true" /></Button>
                               </div>
                             </div>
                           );
@@ -369,7 +380,7 @@ export function RatePlansPage() {
             ) : null}
           </Panel>
         </>
-      )}
+      ) : null}
 
       <DerivedRatePanel />
     </PlatformPage>
