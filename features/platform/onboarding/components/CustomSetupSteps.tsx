@@ -8,9 +8,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { DataCard } from './DataCard';
 import seedData from '@/features/platform/onboarding/lib/seed.json';
 import { validateHotelOnboardingData } from '@/features/platform/onboarding/lib/hotelOnboardingSchema';
+import { getSeedForTemplate } from '../utils/dataUtils';
 
 interface CustomSetupStepsProps {
-  currentJson?: unknown;
+  customJson: string;
+  onDraftChange: (text: string) => void;
   onJsonUpdate?: (newJson: Record<string, unknown>) => void;
 }
 
@@ -27,11 +29,22 @@ function useCopyToClipboard(): [(text: string) => Promise<boolean>] {
   return [copy];
 }
 
-export function CustomSetupSteps({ currentJson, onJsonUpdate = () => {} }: CustomSetupStepsProps) {
+export function CustomSetupSteps({ customJson, onDraftChange, onJsonUpdate = () => {} }: CustomSetupStepsProps) {
   const [copy] = useCopyToClipboard();
   const [copiedItems, setCopiedItems] = useState<Record<string, boolean>>({});
-  const [customJson, setCustomJson] = useState(() => currentJson ? JSON.stringify(currentJson, null, 2) : '');
   const [jsonError, setJsonError] = useState('');
+  const revision = React.useRef(0);
+  React.useLayoutEffect(() => () => { revision.current++; }, []);
+
+  const edit = (text: string) => {
+    revision.current++;
+    onDraftChange(text);
+    setJsonError('');
+  };
+  const replace = (text: string) => {
+    if (customJson && !window.confirm('Replace your current custom JSON?')) return;
+    edit(text);
+  };
 
   const copyToClipboard = async (text: string, itemKey: string) => {
     if (!(await copy(text))) return;
@@ -58,6 +71,7 @@ Preserve the exact top-level structure and stable keys. Use only values supporte
       setJsonError(validation.errors.slice(0, 8).join('\n'));
       return;
     }
+    revision.current++;
     onJsonUpdate(validation.data);
     setJsonError('');
   };
@@ -65,9 +79,17 @@ Preserve the exact top-level structure and stable keys. Use only values supporte
   const steps = [
     {
       number: 1,
-      title: 'Copy Base Configuration',
-      description: 'Start from the complete hotel template and edit it to match your property.',
-      content: <DataCard title="Hotel Onboarding Data" content={JSON.stringify(seedData, null, 2)} onCopy={copyToClipboard} copied={copiedItems.json || false} copyKey="json" />,
+      title: 'Choose a starting point',
+      description: 'Load a template into the editor or paste your own JSON below. Apply Configuration to review it before confirming.',
+      content: (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => replace(JSON.stringify(getSeedForTemplate('minimal', seedData), null, 2))}>Start from Basic</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => replace(JSON.stringify(getSeedForTemplate('full', seedData), null, 2))}>Start from Complete</Button>
+          </div>
+          <DataCard title="Complete template reference" content={JSON.stringify(seedData, null, 2)} onCopy={copyToClipboard} copied={copiedItems.json || false} copyKey="json" />
+        </div>
+      ),
     },
     {
       number: 2,
@@ -101,11 +123,12 @@ Preserve the exact top-level structure and stable keys. Use only values supporte
               variant="ghost"
               aria-label="Paste hotel onboarding JSON from clipboard"
               onClick={async () => {
+                const request = ++revision.current;
                 try {
                   const text = await navigator.clipboard.readText();
-                  setCustomJson(text);
-                  setJsonError('');
+                  if (request === revision.current) replace(text);
                 } catch {
+                  if (request !== revision.current) return;
                   setJsonError('Clipboard access was unavailable. Paste into the editor manually.');
                 }
               }}
@@ -119,7 +142,7 @@ Preserve the exact top-level structure and stable keys. Use only values supporte
             aria-invalid={Boolean(jsonError)}
             aria-describedby={jsonError ? 'custom-hotel-json-error' : undefined}
             value={customJson}
-            onChange={(event) => { setCustomJson(event.target.value); setJsonError(''); }}
+            onChange={(event) => edit(event.target.value)}
             className="min-h-[240px] resize-none rounded-none border-0 bg-transparent p-4 font-mono text-xs focus:outline-none"
           />
           {jsonError ? (

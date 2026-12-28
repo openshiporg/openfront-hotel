@@ -27,7 +27,8 @@ import { SectionRenderer } from './SectionRenderer';
 import { HOTEL_TEMPLATES, SECTION_DEFINITIONS } from '../config/templates';
 import { useOnboardingState } from '../hooks/useOnboardingState';
 import { useOnboardingApi } from '../hooks/useOnboardingApi';
-import { getItemsFromJsonData } from '../utils/dataUtils';
+import { getItemsFromJsonData, getSeedForTemplate } from '../utils/dataUtils';
+import seedData from '../lib/seed.json';
 
 interface OnboardingDialogProps {
   isOpen: boolean;
@@ -89,8 +90,13 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
     },
   });
 
+  // Keep raw text separate from the hook's template projection and validated review.
+  const [draft, setDraft] = React.useState('');
   const confirming = React.useRef(false);
   if (!isOpen) return null;
+  // The hook updates its projection in an effect. Never preview the previous
+  // template's rows under the newly selected built-in name.
+  const preview = selectedTemplate === 'custom' ? currentJsonData : getSeedForTemplate(selectedTemplate, seedData);
   const canConfirm = Boolean(currentJsonData) && (selectedTemplate !== 'custom' || customJsonApplied);
   // Both responsive footers share the same setup attempt, even before React commits progress.
   const confirm = async () => {
@@ -104,6 +110,8 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
   };
   const handleOpenChange = (open: boolean) => {
     if (!open && !isLoading) {
+      if (step !== 'done' && draft && !window.confirm('Discard your custom JSON and close setup?')) return;
+      setDraft('');
       resetDialogState();
       onClose();
       router.refresh();
@@ -111,8 +119,8 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
   };
 
   const displayNames: Record<string, string[]> = SECTION_DEFINITIONS.reduce((acc, section) => {
-    acc[section.type] = currentJsonData
-      ? getItemsFromJsonData(currentJsonData, section.type)
+    acc[section.type] = preview
+      ? getItemsFromJsonData(preview, section.type)
       : section.getItemsFn(selectedTemplate);
     return acc;
   }, {} as Record<string, string[]>);
@@ -312,7 +320,8 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
           <div className="order-2 min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:order-none">
             {selectedTemplate === 'custom' && step === 'template' && !customJsonApplied ? (
               <CustomSetupSteps
-                currentJson={currentJsonData}
+                customJson={draft}
+                onDraftChange={setDraft}
                 onJsonUpdate={(newJsonData) => {
                   setCurrentJsonData(newJsonData);
                   setCustomJsonApplied(true);
@@ -335,7 +344,7 @@ const OnboardingDialog: React.FC<OnboardingDialogProps> = ({ isOpen, onClose, on
                 itemErrors={itemErrors}
                 error={error}
                 step={step}
-                currentJsonData={currentJsonData}
+                currentJsonData={preview}
               />
               </>
             )}
