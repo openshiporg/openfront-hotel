@@ -204,7 +204,8 @@ export function RoomsPageClient({ data, error }: { data: RoomListPage | null; er
           <WorkspaceEmpty
             icon={BedDouble}
             title={filtered ? 'No rooms match this view' : 'No rooms configured'}
-            description={filtered ? 'Clear the search or status filter to return to the full room board.' : 'Complete property onboarding before assigning, cleaning, or restricting rooms.'}
+            description={filtered ? 'Clear the search or status filter to return to the full room board.' : 'Each room needs a room type. Check Room types first, then add rooms in Room records.'}
+            action={filtered ? undefined : <Button size="sm" variant="outline" asChild><Link href="/dashboard/room-types">Room types</Link></Button>}
             onClear={filtered ? () => { setSearchText(''); change({ search: '', status: 'all' }); } : undefined}
           />
         ) : view === 'board' ? (

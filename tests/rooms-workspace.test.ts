@@ -118,6 +118,25 @@ test('switching view alone keeps page; search, sort and stats cannot restore a s
   assert.deepEqual(c.asked(),{})
 })
 
+test('empty board points room managers to existing records without requiring onboarding', () => {
+  const empty = board('', pageData([]))
+  const state = empty.part('WorkspaceEmpty')
+  assert.doesNotMatch(state.description, /onboarding/i)
+  assert.match(state.description, /room type/i)
+  assert.match(state.description, /Room records/)
+  assert.equal(words(state.action), 'Room types')
+  assert.equal(state.action.props.children.props.href, '/dashboard/room-types')
+  assert.ok(empty.view().some(n => n.props.href === '/dashboard/rooms' && words(n) === 'Room records'))
+})
+
+test('room type setup is not offered as a remedy for search, paging or read failures', () => {
+  for (const p of [board('search=none', pageData([])), board('status=occupied', pageData([])),
+    board('page=3', pageData([], 2)), board('', null, 'offline'), board()]) {
+    assert.doesNotMatch(words(p.part('WorkspaceEmpty')?.action), /Room types/)
+    assert.ok(!p.view().some(n => n.props.href === '/dashboard/room-types'))
+  }
+})
+
 test('filtered zero is not missing setup, clear restores the full board', () => {
   for(const query of ['search=missing','status=occupied','search=none&status=vacant']) {
     const p = board(query,pageData([])); const empty=p.part('WorkspaceEmpty')
