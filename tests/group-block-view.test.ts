@@ -115,3 +115,53 @@ test('back from a failed older page removes its error and ignores a late retry',
   back.resolve(page(['C'])); await settle(); retry.resolve(page(['B'])); await settle()
   assert.equal(ui.selected(), undefined); assert.deepEqual(ui.headings(), ['Lake Conference · LC-C'])
 })
+
+test('a status miss offers only available group pages and keeps the filter on return', async () => {
+  const ui = await open({ getGroupWorkspace: async after => after ? page(['C']) : first })
+  ui.find('FilterTabs').onChange('tentative')
+  const hint = () => ui.find('WorkspaceEmpty').description
+  assert.match(hint(), /older groups/i)
+  await ui.click('Older groups')
+  assert.equal(ui.buttons('Older groups')[0].disabled, true)
+  assert.doesNotMatch(hint(), /older groups/i)
+  assert.match(hint(), /Newest groups/)
+  await ui.click('Newest groups')
+  assert.equal(ui.find('FilterTabs').value, 'tentative')
+  assert.match(hint(), /older groups/i)
+  ui.find('WorkspaceEmpty').onClear()
+  assert.equal(ui.headings().length, 2)
+})
+
+test('a status miss on a single page offers local recovery without paging', async () => {
+  const ui = await open({ getGroupWorkspace: async () => page(['A']) })
+  ui.find('FilterTabs').onChange('tentative')
+  assert.equal(ui.buttons('Older groups').length, 0)
+  const empty = ui.find('WorkspaceEmpty')
+  assert.doesNotMatch(empty.description, /older|newest/i)
+  assert.match(empty.description, /clear the filters/i)
+  empty.onClear()
+  assert.deepEqual(ui.headings(), ['Lake Conference · LC-A'])
+})
+
+test('a middle-page status miss still points forward to a matching older block', async () => {
+  const ids = Array.from({ length: 201 }, (_, i) => String(i + 1))
+  const last = page(['201'])
+  last.groups[0].status = 'tentative'
+  const reads: Array<string | undefined> = []
+  const ui = await open({ getGroupWorkspace: async (after?: string) => {
+    reads.push(after)
+    if (!after) return page(ids.slice(0, 100), true)
+    if (after === '100') return page(ids.slice(100, 200), true)
+    if (after === '200') return last
+    throw new Error('Unexpected cursor')
+  } })
+  ui.find('FilterTabs').onChange('tentative')
+  await ui.click('Older groups')
+  assert.equal(ui.buttons('Newest groups')[0].disabled, false)
+  assert.match(ui.find('WorkspaceEmpty').description, /older groups/i)
+  await ui.click('Older groups')
+  assert.deepEqual(reads, [undefined, '100', '200'])
+  assert.equal(ui.find('FilterTabs').value, 'tentative')
+  assert.equal(ui.find('WorkspaceEmpty'), undefined)
+  assert.deepEqual(ui.headings(), ['Lake Conference · LC-201'])
+})

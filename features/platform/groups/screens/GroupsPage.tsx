@@ -178,7 +178,9 @@ export default function GroupsPage() {
             />
           </div>
           {visibleGroups.length === 0 ? (
-            <Panel><WorkspaceEmpty icon={Blocks} title={`No ${statusMeta('group', statusFilter).label.toLowerCase()} blocks on this page`} description="Choose another status or page through older groups." onClear={() => setStatusFilter('all')} compact /></Panel>
+            <Panel><WorkspaceEmpty icon={Blocks} title={`No ${statusMeta('group', statusFilter).label.toLowerCase()} blocks on this page`} description={workspace.hasMore
+              ? 'Choose another status or page through older groups.'
+              : cursor ? 'Choose another status or return to Newest groups.' : 'Choose another status or clear the filters.'} onClear={() => setStatusFilter('all')} compact /></Panel>
           ) : null}
           {visibleGroups.map(group => {
             const masterBalance = group.masterFolio ? group.masterFolio.entries.reduce((sum, entry) => sum + (entry.direction === 'debit' ? entry.amountMinor : -entry.amountMinor), 0) : 0;
